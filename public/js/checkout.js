@@ -7,11 +7,20 @@ const checkoutForm = document.getElementById('checkout-form');
 const addressFields = document.getElementById('address-fields');
 const savedAddress = document.getElementById('saved-address');
 const editAddressButton = document.getElementById('edit-address');
-const referenceField = document.getElementById('reference-field');
+const gcashFields = document.getElementById('gcash-fields');
+const gcashInstructions = document.getElementById('gcash-instructions');
 const referenceInput = document.getElementById('reference-number');
+const cardFields = document.getElementById('card-fields');
+const cardNumberInput = document.getElementById('card-number');
+const cardExpiryInput = document.getElementById('card-expiry');
+const cardCvvInput = document.getElementById('card-cvv');
+const cardError = document.getElementById('card-error');
 const placeOrderButton = document.getElementById('place-order');
+
 let hasSavedAddress = false;
 let editingAddress = false;
+let currentCartTotal = 0;
+let shopSettings = null;
 
 // Format an amount in Philippine pesos.
 function formatPrice(amount) {
@@ -30,14 +39,15 @@ function redirectIfUnauthorized(response) {
   return false;
 }
 
-// Load the cart summary and saved shipping address.
+// Load the cart summary, saved shipping address, and public shop settings.
 async function loadCheckout() {
   checkoutMessage.textContent = 'Loading checkout...';
 
   try {
-    const [cartResponse, addressResponse] = await Promise.all([
+    const [cartResponse, addressResponse, settingsResponse] = await Promise.all([
       fetch('/api/cart'),
       fetch('/api/address'),
+      fetch('/api/settings'),
     ]);
 
     if (redirectIfUnauthorized(cartResponse) || redirectIfUnauthorized(addressResponse)) {
@@ -52,6 +62,9 @@ async function loadCheckout() {
     if (!addressResponse.ok) {
       throw new Error(address.error || 'Could not load your saved address.');
     }
+    if (settingsResponse.ok) {
+      shopSettings = await settingsResponse.json();
+    }
 
     checkoutMessage.textContent = '';
     if (cart.items.length === 0) {
@@ -60,10 +73,12 @@ async function loadCheckout() {
       return;
     }
 
+    currentCartTotal = Number(cart.total);
     emptyCart.hidden = true;
     checkoutContent.hidden = false;
     renderCartSummary(cart);
     showAddress(address);
+    updatePaymentFields();
   } catch (error) {
     checkoutMessage.textContent = error.message;
   }
@@ -161,25 +176,95 @@ function toggleAddressEdit() {
   editAddressButton.textContent = editingAddress ? 'Use saved address' : 'Edit address';
 }
 
-// Show the reference field only for GCash and bank transfer.
+// Luhn check for simulated card validation (browser only).
+function passesLuhn(digits) {
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let digit = Number(digits[i]);
+    if (shouldDouble) {
+      digit *= 2;
+      if (digit > 9) {
+        digit -= 9;
+      }
+    }
+    sum += digit;
+    shouldDouble = !shouldDouble;
+  }
+  return sum % 10 === 0;
+}
+
+// Validate demo card fields in the browser only; never send them to the server.
+function validateCardFields() {
+  const digits = cardNumberInput.value.replace(/[\s-]/g, '');
+  if (!/^\d{13,19}$/.test(digits) || !passesLuhn(digits)) {
+    return 'Enter a valid card number.';
+  }
+
+  const expiryMatch = /^(\d{2})\/(\d{2})$/.exec(cardExpiryInput.value.trim());
+  if (!expiryMatch) {
+    return 'Enter expiry as MM/YY.';
+  }
+  const month = Number(expiryMatch[1]);
+  const year = 2000 + Number(expiryMatch[2]);
+  if (month < 1 || month > 12) {
+    return 'Enter a valid expiry month (01-12).';
+  }
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  if (year < currentYear || (year === currentYear && month < currentMonth)) {
+    return 'Card expiry must be in the future.';
+  }
+
+  if (!/^\d{3,4}$/.test(cardCvvInput.value.trim())) {
+    return 'Enter a 3- or 4-digit CVV.';
+  }
+  return '';
+}
+
+// Show GCash instructions or simulated Card fields based on selection.
 function updatePaymentFields() {
   const paymentMethod = checkoutForm.elements.paymentMethod.value;
-  const needsReference = paymentMethod === 'gcash' || paymentMethod === 'bank transfer';
-  referenceField.hidden = !needsReference;
-  referenceInput.required = needsReference;
+  const isGcash = paymentMethod === 'gcash';
+  const isCard = paymentMethod === 'card';
+
+  gcashFields.hidden = !isGcash;
+  referenceInput.required = isGcash;
+  if (isGcash && shopSettings) {
+    gcashInstructions.textContent = `Send ${formatPrice(currentCartTotal)} to ${shopSettings.gcash_name} (${shopSettings.gcash_number}), then enter your reference number below.`;
+  } else if (isGcash) {
+    gcashInstructions.textContent = `Send ${formatPrice(currentCartTotal)} via GCash, then enter your reference number below.`;
+  }
+
+  cardFields.hidden = !isCard;
+  cardNumberInput.required = isCard;
+  cardExpiryInput.required = isCard;
+  cardCvvInput.required = isCard;
+  cardError.textContent = '';
 }
 
 // Place an order with the fields accepted by the checkout endpoint.
 async function placeOrder(event) {
   event.preventDefault();
   checkoutMessage.textContent = '';
-  placeOrderButton.disabled = true;
+  cardError.textContent = '';
 
   const formData = new FormData(checkoutForm);
-  const body = {
-    paymentMethod: formData.get('paymentMethod'),
-  };
-  if (body.paymentMethod === 'gcash' || body.paymentMethod === 'bank transfer') {
+  const paymentMethod = formData.get('paymentMethod');
+
+  if (paymentMethod === 'card') {
+    const cardValidationError = validateCardFields();
+    if (cardValidationError) {
+      cardError.textContent = cardValidationError;
+      return;
+    }
+  }
+
+  placeOrderButton.disabled = true;
+
+  const body = { paymentMethod };
+  if (paymentMethod === 'gcash') {
     body.referenceNumber = formData.get('referenceNumber');
   }
   if (!hasSavedAddress || editingAddress) {

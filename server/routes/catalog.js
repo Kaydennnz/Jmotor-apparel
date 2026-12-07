@@ -82,8 +82,20 @@ async function getProduct(req, res) {
   });
 }
 
+// Return public shop settings for the storefront and checkout.
+async function getPublicSettings(req, res) {
+  const [rows] = await pool.execute(
+    'SELECT shop_name, contact_phone, gcash_name, gcash_number FROM settings WHERE id = 1 LIMIT 1'
+  );
+  if (rows.length === 0) {
+    return res.status(404).json({ error: 'Shop settings not found' });
+  }
+  res.json(rows[0]);
+}
+
 router.get('/categories', getCategories);
 router.get('/products', getProducts);
 router.get('/products/:id', getProduct);
+router.get('/settings', getPublicSettings);
 
 module.exports = router;

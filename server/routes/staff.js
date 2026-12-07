@@ -263,6 +263,9 @@ async function updateOrderStatus(req, res) {
     if (statusTransitions.get(order.status) !== status) {
       throw httpError(409, `Cannot change order status from ${order.status} to ${status}`);
     }
+    if (status === 'packed' && payments.some((p) => p.method === 'gcash' && p.status === 'unpaid')) {
+      throw httpError(409, 'Payment not verified');
+    }
 
     await connection.execute(
       'UPDATE orders SET status = ? WHERE id = ?',
@@ -292,7 +295,7 @@ async function updateOrderStatus(req, res) {
   }
 }
 
-// Mark an unpaid GCash or bank transfer payment as paid after verification.
+// Mark an unpaid GCash payment as paid after verification.
 async function markPaid(req, res) {
   const orderId = req.params.id;
   if (!/^[1-9]\d*$/.test(orderId)) {
@@ -304,12 +307,11 @@ async function markPaid(req, res) {
     await connection.beginTransaction();
     const { order, payments } = await lockOrder(connection, orderId);
     const unpaidPayments = payments.filter((payment) => (
-      ['gcash', 'bank_transfer'].includes(payment.method)
-      && payment.status === 'unpaid'
+      payment.method === 'gcash' && payment.status === 'unpaid'
     ));
 
     if (unpaidPayments.length === 0) {
-      throw httpError(409, 'No unpaid GCash or bank transfer payment exists for this order');
+      throw httpError(409, 'No unpaid GCash payment exists for this order');
     }
 
     for (const payment of unpaidPayments) {
@@ -476,11 +478,127 @@ async function updateVariantStock(req, res) {
   res.json({ message: 'Stock updated', stock: body.stock });
 }
 
+// Reject an unpaid GCash payment, cancel the order, and restore stock in one transaction.
+async function rejectPayment(req, res) {
+  const orderId = req.params.id;
+  const { reason } = req.body || {};
+  if (!/^[1-9]\d*$/.test(orderId)) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+  if (typeof reason !== 'string' || !reason.trim()) {
+    return res.status(400).json({ error: 'A rejection reason is required' });
+  }
+  if (reason.trim().length > 500) {
+    return res.status(400).json({ error: 'Rejection reason must be 500 characters or fewer' });
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const { order, payments } = await lockOrder(connection, orderId);
+    if (!['pending', 'confirmed'].includes(order.status)) {
+      throw httpError(409, 'Only pending or confirmed orders can have payments rejected');
+    }
+
+    const unpaidGcash = payments.filter((p) => p.method === 'gcash' && p.status === 'unpaid');
+    if (unpaidGcash.length === 0) {
+      throw httpError(409, 'No unpaid GCash payment exists for this order');
+    }
+
+    const [items] = await connection.execute(
+      'SELECT variant_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE',
+      [orderId]
+    );
+    for (const item of items) {
+      await connection.execute(
+        'UPDATE product_variants SET stock = stock + ? WHERE id = ?',
+        [item.quantity, item.variant_id]
+      );
+    }
+
+    for (const payment of unpaidGcash) {
+      await connection.execute(
+        'UPDATE payments SET status = ? WHERE id = ? AND status = ?',
+        ['rejected', payment.id, 'unpaid']
+      );
+    }
+    await connection.execute(
+      'UPDATE orders SET status = ? WHERE id = ?',
+      ['cancelled', orderId]
+    );
+    await insertStatusLog(
+      connection,
+      req,
+      orderId,
+      order.status,
+      'cancelled',
+      reason.trim()
+    );
+
+    await connection.commit();
+    res.json({ message: 'Payment rejected and order cancelled' });
+  } catch (error) {
+    await connection.rollback();
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+// Mark a refund_pending payment as refunded.
+async function markRefunded(req, res) {
+  const orderId = req.params.id;
+  if (!/^[1-9]\d*$/.test(orderId)) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const { order, payments } = await lockOrder(connection, orderId);
+    const pendingRefunds = payments.filter((p) => p.status === 'refund_pending');
+    if (pendingRefunds.length === 0) {
+      throw httpError(409, 'No pending refund exists for this order');
+    }
+
+    for (const payment of pendingRefunds) {
+      await connection.execute(
+        'UPDATE payments SET status = ? WHERE id = ? AND status = ?',
+        ['refunded', payment.id, 'refund_pending']
+      );
+    }
+    await insertStatusLog(
+      connection,
+      req,
+      orderId,
+      order.status,
+      order.status,
+      'Payment marked as refunded'
+    );
+
+    await connection.commit();
+    res.json({ message: 'Payment marked as refunded' });
+  } catch (error) {
+    await connection.rollback();
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 router.get('/products', getStaffProducts);
 router.get('/orders', getOrders);
 router.get('/orders/:id', getOrder);
 router.post('/orders/:id/status', updateOrderStatus);
 router.post('/orders/:id/mark-paid', markPaid);
+router.post('/orders/:id/reject-payment', rejectPayment);
+router.post('/orders/:id/mark-refunded', markRefunded);
 router.post('/orders/:id/cancel', cancelOrder);
 router.patch('/variants/:id/stock', updateVariantStock);
 

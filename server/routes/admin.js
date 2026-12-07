@@ -408,6 +408,59 @@ async function getReports(req, res) {
   });
 }
 
+async function getSettings(req, res) {
+  const [rows] = await pool.execute(
+    'SELECT shop_name, contact_phone, address, gcash_name, gcash_number FROM settings WHERE id = 1 LIMIT 1'
+  );
+  if (rows.length === 0) {
+    return res.status(404).json({ error: 'Shop settings not found' });
+  }
+  res.json(rows[0]);
+}
+
+async function updateSettings(req, res) {
+  const body = req.body;
+  if (!isObject(body)) {
+    return res.status(400).json({ error: 'Settings details are required' });
+  }
+
+  const fields = [
+    ['shop_name', 'Shop name', 150],
+    ['contact_phone', 'Contact phone', 20],
+    ['address', 'Shop address', 255],
+    ['gcash_name', 'GCash account name', 100],
+    ['gcash_number', 'GCash number', 20],
+  ];
+  const values = {};
+
+  for (const [key, label, maxLen] of fields) {
+    if (typeof body[key] !== 'string' || !body[key].trim()) {
+      return res.status(400).json({ error: `${label} is required` });
+    }
+    const trimmed = body[key].trim();
+    if (trimmed.length > maxLen) {
+      return res.status(400).json({ error: `${label} must be ${maxLen} characters or fewer` });
+    }
+    values[key] = trimmed;
+  }
+
+  if (!phonePattern.test(values.contact_phone)) {
+    return res.status(400).json({ error: 'Contact phone must be an 11-digit Philippine mobile number (09XXXXXXXXX)' });
+  }
+  if (!phonePattern.test(values.gcash_number)) {
+    return res.status(400).json({ error: 'GCash number must be an 11-digit Philippine mobile number (09XXXXXXXXX)' });
+  }
+
+  await pool.execute(
+    `UPDATE settings
+     SET shop_name = ?, contact_phone = ?, address = ?, gcash_name = ?, gcash_number = ?
+     WHERE id = 1`,
+    [values.shop_name, values.contact_phone, values.address, values.gcash_name, values.gcash_number]
+  );
+
+  res.json({ message: 'Settings updated', ...values });
+}
+
 router.get('/products', requireLogin, requireRole('admin'), getProducts);
 router.post('/products', requireLogin, requireRole('admin'), createProduct);
 router.patch('/products/:id', requireLogin, requireRole('admin'), updateProduct);
@@ -416,5 +469,7 @@ router.patch('/variants/:id', requireLogin, requireRole('admin'), updateVariant)
 router.post('/staff', requireLogin, requireRole('admin'), createStaff);
 router.get('/staff', requireLogin, requireRole('admin'), getStaff);
 router.get('/reports', requireLogin, requireRole('admin'), getReports);
+router.get('/settings', requireLogin, requireRole('admin'), getSettings);
+router.patch('/settings', requireLogin, requireRole('admin'), updateSettings);
 
 module.exports = router;

@@ -9,6 +9,7 @@ const productForm = document.getElementById('product-form');
 const variantDialog = document.getElementById('variant-dialog');
 const variantForm = document.getElementById('variant-form');
 const staffForm = document.getElementById('staff-form');
+const settingsForm = document.getElementById('settings-form');
 
 let categories = [];
 let editingProductId = null;
@@ -98,6 +99,8 @@ async function loadSection(section) {
       await loadStaff();
     } else if (section === 'reports') {
       await loadReports();
+    } else if (section === 'settings') {
+      await loadSettings();
     }
     setMessage('');
   } catch (error) {
@@ -578,6 +581,66 @@ async function loadReports() {
   adminReports.append(salesCard, grid);
 }
 
+async function loadSettings() {
+  clearFormErrors(settingsForm);
+  const settings = await requestJson('/api/admin/settings');
+  settingsForm.elements.shop_name.value = settings.shop_name || '';
+  settingsForm.elements.contact_phone.value = settings.contact_phone || '';
+  settingsForm.elements.address.value = settings.address || '';
+  settingsForm.elements.gcash_name.value = settings.gcash_name || '';
+  settingsForm.elements.gcash_number.value = settings.gcash_number || '';
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  clearFormErrors(settingsForm);
+  setMessage('');
+
+  const payload = {
+    shop_name: settingsForm.elements.shop_name.value.trim(),
+    contact_phone: settingsForm.elements.contact_phone.value.trim(),
+    address: settingsForm.elements.address.value.trim(),
+    gcash_name: settingsForm.elements.gcash_name.value.trim(),
+    gcash_number: settingsForm.elements.gcash_number.value.trim(),
+  };
+
+  let valid = true;
+  if (!payload.shop_name) {
+    setFieldError(settingsForm, 'shop_name', 'Shop name is required.');
+    valid = false;
+  }
+  if (!/^09\d{9}$/.test(payload.contact_phone)) {
+    setFieldError(settingsForm, 'contact_phone', 'Enter a valid 11-digit number (09XXXXXXXXX).');
+    valid = false;
+  }
+  if (!payload.address) {
+    setFieldError(settingsForm, 'address', 'Shop address is required.');
+    valid = false;
+  }
+  if (!payload.gcash_name) {
+    setFieldError(settingsForm, 'gcash_name', 'GCash account name is required.');
+    valid = false;
+  }
+  if (!/^09\d{9}$/.test(payload.gcash_number)) {
+    setFieldError(settingsForm, 'gcash_number', 'Enter a valid 11-digit number (09XXXXXXXXX).');
+    valid = false;
+  }
+  if (!valid) {
+    return;
+  }
+
+  const { confirmed } = await confirmDialog({
+    title: 'Save shop settings',
+    message: 'Update shop contact and GCash payment settings?',
+    confirmText: 'Save settings',
+    onConfirm: () => requestJson('/api/admin/settings', jsonOptions('PATCH', payload)),
+  });
+
+  if (confirmed) {
+    setMessage('Settings saved.');
+  }
+}
+
 document.getElementById('add-product-button').addEventListener('click', () => openProductDialog());
 document.getElementById('add-variant-row').addEventListener('click', () => addVariantRow());
 document.querySelectorAll('[data-close-dialog]').forEach((button) => {
@@ -586,5 +649,6 @@ document.querySelectorAll('[data-close-dialog]').forEach((button) => {
 productForm.addEventListener('submit', saveProduct);
 variantForm.addEventListener('submit', saveVariant);
 staffForm.addEventListener('submit', createStaff);
+settingsForm.addEventListener('submit', saveSettings);
 
 initializeAdminPage();

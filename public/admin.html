@@ -135,8 +135,38 @@
               <div class="panel-section-header">
                 <h1 id="admin-settings-heading">Settings</h1>
               </div>
-              <div id="admin-settings-root" class="panel-card">
-                <p class="admin-muted">Shop settings will be configured in Phase 3.</p>
+              <div class="panel-card">
+                <form id="settings-form" class="panel-form" novalidate>
+                  <div class="ui-field">
+                    <label for="setting-shop-name">Shop name</label>
+                    <input id="setting-shop-name" name="shop_name" type="text" maxlength="150" required>
+                    <p class="field-error" data-error-for="shop_name"></p>
+                  </div>
+                  <div class="ui-field">
+                    <label for="setting-contact-phone">Contact phone</label>
+                    <input id="setting-contact-phone" name="contact_phone" type="tel" inputmode="numeric"
+                           maxlength="11" placeholder="09XXXXXXXXX" required>
+                    <p class="field-error" data-error-for="contact_phone"></p>
+                  </div>
+                  <div class="ui-field">
+                    <label for="setting-address">Shop address</label>
+                    <input id="setting-address" name="address" type="text" maxlength="255" required>
+                    <p class="field-error" data-error-for="address"></p>
+                  </div>
+                  <div class="ui-field">
+                    <label for="setting-gcash-name">GCash account name</label>
+                    <input id="setting-gcash-name" name="gcash_name" type="text" maxlength="100" required>
+                    <p class="field-error" data-error-for="gcash_name"></p>
+                  </div>
+                  <div class="ui-field">
+                    <label for="setting-gcash-number">GCash number</label>
+                    <input id="setting-gcash-number" name="gcash_number" type="tel" inputmode="numeric"
+                           maxlength="11" placeholder="09XXXXXXXXX" required>
+                    <p class="field-error" data-error-for="gcash_number"></p>
+                  </div>
+                  <p class="field-error" data-error-for="form"></p>
+                  <button class="add-button admin-action-button" type="submit">Save settings</button>
+                </form>
               </div>
             </section>
           </div>

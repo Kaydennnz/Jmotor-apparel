@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const pool = require('../db');
 const { requireRole } = require('../middleware/auth');
@@ -6,8 +7,7 @@ const router = express.Router();
 const paymentMethods = new Map([
   ['cod', 'cod'],
   ['gcash', 'gcash'],
-  ['bank transfer', 'bank_transfer'],
-  ['bank_transfer', 'bank_transfer'],
+  ['card', 'card'],
 ]);
 
 // Create an HTTP error that the route can return after rolling back.
@@ -84,18 +84,24 @@ async function checkout(req, res) {
     : undefined;
 
   if (!paymentMethod) {
-    return res.status(400).json({ error: 'Choose COD, GCash, or bank transfer' });
+    return res.status(400).json({ error: 'Choose COD, GCash, or Card' });
   }
 
   let referenceNumber = null;
-  if (body.referenceNumber !== undefined && body.referenceNumber !== null) {
-    if (typeof body.referenceNumber !== 'string' || body.referenceNumber.trim().length > 255) {
-      return res.status(400).json({ error: 'Reference number must be 255 characters or fewer' });
+  let paymentStatus = 'unpaid';
+  if (paymentMethod === 'gcash') {
+    if (body.referenceNumber !== undefined && body.referenceNumber !== null) {
+      if (typeof body.referenceNumber !== 'string' || body.referenceNumber.trim().length > 255) {
+        return res.status(400).json({ error: 'Reference number must be 255 characters or fewer' });
+      }
+      referenceNumber = body.referenceNumber.trim() || null;
     }
-    referenceNumber = body.referenceNumber.trim() || null;
-  }
-  if (paymentMethod !== 'cod' && !referenceNumber) {
-    return res.status(400).json({ error: 'A reference number is required for GCash and bank transfer' });
+    if (!referenceNumber) {
+      return res.status(400).json({ error: 'A reference number is required for GCash' });
+    }
+  } else if (paymentMethod === 'card') {
+    paymentStatus = 'paid';
+    referenceNumber = `SIM-${String(crypto.randomInt(0, 1000000)).padStart(6, '0')}`;
   }
 
   const providedAddress = body.address === undefined ? null : validateAddress(body.address);
@@ -231,7 +237,7 @@ async function checkout(req, res) {
     await connection.execute(
       `INSERT INTO payments (order_id, method, status, reference_number, amount)
        VALUES (?, ?, ?, ?, ?)`,
-      [orderId, paymentMethod, 'unpaid', referenceNumber, total.toFixed(2)]
+      [orderId, paymentMethod, paymentStatus, referenceNumber, total.toFixed(2)]
     );
     await connection.execute(
       `INSERT INTO order_status_logs (order_id, changed_by, old_status, new_status, reason)

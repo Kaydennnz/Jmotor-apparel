@@ -61,11 +61,33 @@
               <legend>Payment method</legend>
               <label><input type="radio" name="paymentMethod" value="cod" required> Cash on delivery</label>
               <label><input type="radio" name="paymentMethod" value="gcash"> GCash</label>
-              <label><input type="radio" name="paymentMethod" value="bank transfer"> Bank transfer</label>
+              <label><input type="radio" name="paymentMethod" value="card"> Card</label>
 
-              <div id="reference-field" hidden>
-                <label for="reference-number">Reference number</label>
+              <div id="gcash-fields" class="payment-subbox" hidden>
+                <p id="gcash-instructions" class="payment-info-note"></p>
+                <label for="reference-number">GCash reference number</label>
                 <input id="reference-number" name="referenceNumber" type="text" maxlength="255">
+              </div>
+
+              <div id="card-fields" class="payment-subbox" hidden>
+                <p class="payment-demo-note">Demo mode: no real payment is processed.</p>
+                <label for="card-number">Card number</label>
+                <input id="card-number" type="text" inputmode="numeric" autocomplete="off"
+                       placeholder="4111 1111 1111 1111" maxlength="23">
+
+                <div class="admin-form-grid">
+                  <div>
+                    <label for="card-expiry">Expiry (MM/YY)</label>
+                    <input id="card-expiry" type="text" inputmode="numeric" autocomplete="off"
+                           placeholder="MM/YY" maxlength="5">
+                  </div>
+                  <div>
+                    <label for="card-cvv">CVV</label>
+                    <input id="card-cvv" type="password" inputmode="numeric" autocomplete="off"
+                           placeholder="123" maxlength="4">
+                  </div>
+                </div>
+                <p id="card-error" class="field-error" aria-live="polite"></p>
               </div>
             </fieldset>
 

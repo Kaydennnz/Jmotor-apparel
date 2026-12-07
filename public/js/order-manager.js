@@ -305,13 +305,13 @@ function initOrderManager(root, { onOrderUpdated } = {}) {
       dFooter.append(btn);
     }
 
-    if (order.payments.some((p) => ['gcash', 'bank_transfer'].includes(p.method) && p.status === 'unpaid')) {
+    if (order.payments.some((p) => p.method === 'gcash' && p.status === 'unpaid')) {
       const paidBtn = createEl('button', 'add-button ui-btn', 'Mark as paid');
       paidBtn.type = 'button';
       paidBtn.addEventListener('click', () => {
         confirmDialog({
           title: 'Mark payment as paid',
-          message: `Confirm that payment for Order #${order.id} (${formatPrice(order.total)}) has been verified?`,
+          message: `Confirm that GCash payment for Order #${order.id} (${formatPrice(order.total)}) has been verified?`,
           confirmText: 'Mark as paid',
           onConfirm: () => runAction(`/api/staff/orders/${encodeURIComponent(order.id)}/mark-paid`, {
             method: 'POST',
@@ -319,6 +319,44 @@ function initOrderManager(root, { onOrderUpdated } = {}) {
         });
       });
       dFooter.append(paidBtn);
+
+      if (['pending', 'confirmed'].includes(order.status)) {
+        const rejectBtn = createEl('button', 'danger-button ui-btn', 'Reject payment');
+        rejectBtn.type = 'button';
+        rejectBtn.addEventListener('click', () => {
+          confirmDialog({
+            title: `Reject GCash payment for Order #${order.id}`,
+            message: 'Rejecting the payment will cancel the order and restore item stock. Please provide a reason.',
+            confirmText: 'Reject payment',
+            danger: true,
+            reasonLabel: 'Rejection reason',
+            reasonRequired: true,
+            maxLength: 500,
+            onConfirm: (reason) => runAction(`/api/staff/orders/${encodeURIComponent(order.id)}/reject-payment`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ reason }),
+            }),
+          });
+        });
+        dFooter.append(rejectBtn);
+      }
+    }
+
+    if (order.payments.some((p) => p.status === 'refund_pending')) {
+      const refundBtn = createEl('button', 'add-button ui-btn', 'Mark refunded');
+      refundBtn.type = 'button';
+      refundBtn.addEventListener('click', () => {
+        confirmDialog({
+          title: 'Mark payment as refunded',
+          message: `Confirm that the refund for Order #${order.id} (${formatPrice(order.total)}) has been completed?`,
+          confirmText: 'Mark refunded',
+          onConfirm: () => runAction(`/api/staff/orders/${encodeURIComponent(order.id)}/mark-refunded`, {
+            method: 'POST',
+          }),
+        });
+      });
+      dFooter.append(refundBtn);
     }
 
     if (['pending', 'confirmed', 'packed'].includes(order.status)) {
