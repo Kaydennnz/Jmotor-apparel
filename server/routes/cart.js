@@ -1,10 +1,10 @@
 const express = require('express');
 const pool = require('../db');
-const { requireLogin } = require('../middleware/auth');
+const { requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.use(requireLogin);
+router.use(requireRole('customer'));
 
 // Return the signed-in user's cart and its current-price total.
 async function getCart(req, res) {

@@ -25,7 +25,13 @@ async function submitLogin(event) {
       return;
     }
 
-    window.location.assign('/index.html');
+    if (result.role === 'admin') {
+      window.location.assign('/admin.html');
+    } else if (result.role === 'staff') {
+      window.location.assign('/staff.html');
+    } else {
+      window.location.assign('/index.html');
+    }
   } catch (error) {
     loginMessage.textContent = 'Could not reach the server. Please try again.';
   } finally {

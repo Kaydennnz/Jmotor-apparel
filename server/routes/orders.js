@@ -1,6 +1,6 @@
 const express = require('express');
 const pool = require('../db');
-const { requireLogin } = require('../middleware/auth');
+const { requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 const paymentMethods = new Map([
@@ -392,10 +392,10 @@ async function cancelOrder(req, res) {
   }
 }
 
-router.get('/address', requireLogin, getAddress);
-router.post('/checkout', requireLogin, checkout);
-router.get('/orders', requireLogin, getOrders);
-router.get('/orders/:id', requireLogin, getOrder);
-router.post('/orders/:id/cancel', requireLogin, cancelOrder);
+router.get('/address', requireRole('customer'), getAddress);
+router.post('/checkout', requireRole('customer'), checkout);
+router.get('/orders', requireRole('customer'), getOrders);
+router.get('/orders/:id', requireRole('customer'), getOrder);
+router.post('/orders/:id/cancel', requireRole('customer'), cancelOrder);
 
 module.exports = router;

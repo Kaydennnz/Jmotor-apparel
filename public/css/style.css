@@ -1508,3 +1508,27 @@ select {
     padding: 22px;
   }
 }
+
+.role-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  background: #eaf3dc;
+  border-bottom: 1px solid #c9deb0;
+  color: #17211d;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.role-banner[hidden] {
+  display: none;
+}
+
+.role-banner a {
+  color: #14251e;
+  font-weight: 800;
+  text-decoration: underline;
+}

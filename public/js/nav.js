@@ -1,4 +1,5 @@
 const accountLinks = document.getElementById('account-links');
+const roleBanner = document.getElementById('role-banner');
 
 // Add an account link with a safe text label.
 function addAccountLink(label, href) {
@@ -6,6 +7,24 @@ function addAccountLink(label, href) {
   link.href = href;
   link.textContent = label;
   accountLinks.append(link);
+}
+
+// Show a storefront banner when staff or admin views index.html.
+function renderRoleBanner(role) {
+  if (!roleBanner || (role !== 'staff' && role !== 'admin')) {
+    return;
+  }
+
+  roleBanner.replaceChildren();
+  const message = document.createElement('span');
+  message.textContent = `You are logged in as ${role}. `;
+
+  const panelLink = document.createElement('a');
+  panelLink.href = role === 'admin' ? '/admin.html' : '/staff.html';
+  panelLink.textContent = role === 'admin' ? 'Go to Admin panel' : 'Go to Staff panel';
+
+  roleBanner.append(message, panelLink);
+  roleBanner.hidden = false;
 }
 
 // Replace the account area with the current session controls.
@@ -24,35 +43,23 @@ async function loadAccountNavigation() {
       greeting.className = 'account-greeting';
       greeting.textContent = `Hi, ${user.displayName}`;
 
-      const cartLink = document.createElement('a');
-      cartLink.href = '/cart.html';
-      cartLink.textContent = 'Cart';
-
-      const ordersLink = document.createElement('a');
-      ordersLink.href = '/orders.html';
-      ordersLink.textContent = 'My orders';
-
-      const staffLink = document.createElement('a');
-      staffLink.href = '/staff.html';
-      staffLink.textContent = 'Staff';
-
-      const adminLink = document.createElement('a');
-      adminLink.href = '/admin.html';
-      adminLink.textContent = 'Admin';
-
       const logoutButton = document.createElement('button');
       logoutButton.type = 'button';
       logoutButton.className = 'nav-button';
       logoutButton.textContent = 'Logout';
       logoutButton.addEventListener('click', logout);
 
-      if (user.role === 'staff' || user.role === 'admin') {
-        accountLinks.append(cartLink, ordersLink, staffLink);
+      if (user.role === 'customer') {
+        addAccountLink('Cart', '/cart.html');
+        addAccountLink('My orders', '/orders.html');
+      } else if (user.role === 'staff') {
+        addAccountLink('Staff panel', '/staff.html');
+      } else if (user.role === 'admin') {
+        addAccountLink('Admin panel', '/admin.html');
       }
-      if (user.role === 'admin') {
-        accountLinks.append(adminLink);
-      }
+
       accountLinks.append(greeting, logoutButton);
+      renderRoleBanner(user.role);
       return;
     }
 
