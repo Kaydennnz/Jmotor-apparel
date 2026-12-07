@@ -110,6 +110,24 @@ async function checkout(req, res) {
   try {
     await connection.beginTransaction();
 
+    const [settingsRows] = await connection.execute(
+      `SELECT payment_cod_enabled, payment_gcash_enabled, payment_card_enabled
+       FROM settings
+       WHERE id = 1
+       LIMIT 1`
+    );
+    if (settingsRows.length > 0) {
+      const s = settingsRows[0];
+      const enabledByMethod = {
+        cod: Boolean(s.payment_cod_enabled),
+        gcash: Boolean(s.payment_gcash_enabled),
+        card: Boolean(s.payment_card_enabled),
+      };
+      if (!enabledByMethod[paymentMethod]) {
+        throw httpError(400, 'Selected payment method is currently disabled');
+      }
+    }
+
     const [users] = await connection.execute(
       'SELECT id FROM users WHERE id = ? FOR UPDATE',
       [userId]

@@ -181,6 +181,10 @@ CREATE TABLE settings (
     address VARCHAR(255) NOT NULL,
     gcash_name VARCHAR(100) NOT NULL,
     gcash_number VARCHAR(20) NOT NULL,
+    payment_cod_enabled BOOLEAN NOT NULL DEFAULT 1,
+    payment_gcash_enabled BOOLEAN NOT NULL DEFAULT 1,
+    payment_card_enabled BOOLEAN NOT NULL DEFAULT 1,
+    low_stock_threshold INT UNSIGNED NOT NULL DEFAULT 5,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -201,8 +205,13 @@ CREATE TABLE stock_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Seed default shop settings.
-INSERT INTO settings (id, shop_name, contact_phone, address, gcash_name, gcash_number) VALUES
-    (1, 'Jmotor Apparel', '09170000000', '123 Rider Ave, Quezon City, Metro Manila', 'Jmotor Apparel', '09170000000');
+INSERT INTO settings (
+    id, shop_name, contact_phone, address, gcash_name, gcash_number,
+    payment_cod_enabled, payment_gcash_enabled, payment_card_enabled, low_stock_threshold
+) VALUES (
+    1, 'Jmotor Apparel', '09170000000', '123 Rider Ave, Quezon City, Metro Manila', 'Jmotor Apparel', '09170000000',
+    1, 1, 1, 5
+);
 
 -- Seed the shop's product categories.
 INSERT INTO categories (id, name) VALUES

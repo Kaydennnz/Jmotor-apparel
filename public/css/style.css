@@ -2215,6 +2215,24 @@ select {
   margin-top: 0;
 }
 
+.settings-toggles {
+  border: 1px solid #d5dcd7;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 4px 0;
+}
+
+.settings-toggles legend {
+  padding: 0 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #354239;
+}
+
+.settings-toggles .admin-active-field {
+  margin-top: 8px;
+}
+
 .product-filters {
   display: grid;
   grid-template-columns: minmax(180px, 1.5fr) minmax(160px, 1fr);

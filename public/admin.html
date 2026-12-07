@@ -163,6 +163,26 @@
                            maxlength="11" placeholder="09XXXXXXXXX" required>
                     <p class="field-error" data-error-for="gcash_number"></p>
                   </div>
+                  <div class="ui-field">
+                    <label for="setting-low-stock-threshold">Low-stock threshold</label>
+                    <input id="setting-low-stock-threshold" name="low_stock_threshold" type="number" min="0" step="1" required>
+                    <p class="field-error" data-error-for="low_stock_threshold"></p>
+                  </div>
+                  <fieldset class="ui-field settings-toggles">
+                    <legend>Payment methods</legend>
+                    <label class="admin-active-field">
+                      <input id="setting-cod-enabled" name="payment_cod_enabled" type="checkbox">
+                      <span>Enable Cash on Delivery (COD)</span>
+                    </label>
+                    <label class="admin-active-field">
+                      <input id="setting-gcash-enabled" name="payment_gcash_enabled" type="checkbox">
+                      <span>Enable GCash</span>
+                    </label>
+                    <label class="admin-active-field">
+                      <input id="setting-card-enabled" name="payment_card_enabled" type="checkbox">
+                      <span>Enable Card (Simulated Demo)</span>
+                    </label>
+                  </fieldset>
                   <p class="field-error" data-error-for="form"></p>
                   <button class="add-button admin-action-button" type="submit">Save settings</button>
                 </form>

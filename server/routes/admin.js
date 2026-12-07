@@ -718,6 +718,12 @@ async function getReports(req, res) {
     deliveredFilter.params
   );
 
+  const lowStockThreshold = await getLowStockThreshold();
+  const [[lowStockRow]] = await pool.execute(
+    'SELECT COUNT(*) AS lowStockCount FROM product_variants WHERE stock < ?',
+    [lowStockThreshold]
+  );
+
   res.json({
     range: rangeSpec.range,
     startDate: rangeSpec.startDate,
@@ -725,6 +731,8 @@ async function getReports(req, res) {
     totalSales: Number(totalsRow.totalSales),
     totalUnits: Number(totalsRow.totalUnits),
     deliveredOrderCount: Number(totalsRow.deliveredOrderCount),
+    lowStockThreshold,
+    lowStockCount: Number(lowStockRow.lowStockCount),
     orderCounts: orderStatuses.map((status) => ({
       status,
       count: countByStatus.get(status) || 0,
@@ -824,14 +832,39 @@ async function exportReportsCsv(req, res) {
   res.send(lines.join('\r\n'));
 }
 
+async function getLowStockThreshold() {
+  const [rows] = await pool.execute(
+    'SELECT low_stock_threshold FROM settings WHERE id = 1 LIMIT 1'
+  );
+  if (rows.length === 0) {
+    return 5;
+  }
+  return Number(rows[0].low_stock_threshold);
+}
+
 async function getSettings(req, res) {
   const [rows] = await pool.execute(
-    'SELECT shop_name, contact_phone, address, gcash_name, gcash_number FROM settings WHERE id = 1 LIMIT 1'
+    `SELECT shop_name, contact_phone, address, gcash_name, gcash_number,
+            payment_cod_enabled, payment_gcash_enabled, payment_card_enabled, low_stock_threshold
+     FROM settings
+     WHERE id = 1
+     LIMIT 1`
   );
   if (rows.length === 0) {
     return res.status(404).json({ error: 'Shop settings not found' });
   }
-  res.json(rows[0]);
+  const row = rows[0];
+  res.json({
+    shop_name: row.shop_name,
+    contact_phone: row.contact_phone,
+    address: row.address,
+    gcash_name: row.gcash_name,
+    gcash_number: row.gcash_number,
+    payment_cod_enabled: Boolean(row.payment_cod_enabled),
+    payment_gcash_enabled: Boolean(row.payment_gcash_enabled),
+    payment_card_enabled: Boolean(row.payment_card_enabled),
+    low_stock_threshold: Number(row.low_stock_threshold),
+  });
 }
 
 async function updateSettings(req, res) {
@@ -867,16 +900,51 @@ async function updateSettings(req, res) {
     return res.status(400).json({ error: 'GCash number must be an 11-digit Philippine mobile number (09XXXXXXXXX)' });
   }
 
+  for (const [toggleKey, label] of [
+    ['payment_cod_enabled', 'COD payment toggle'],
+    ['payment_gcash_enabled', 'GCash payment toggle'],
+    ['payment_card_enabled', 'Card payment toggle'],
+  ]) {
+    if (typeof body[toggleKey] !== 'boolean') {
+      return res.status(400).json({ error: `${label} must be a boolean` });
+    }
+    values[toggleKey] = body[toggleKey];
+  }
+
+  if (!Number.isInteger(body.low_stock_threshold)
+      || body.low_stock_threshold < 0
+      || body.low_stock_threshold > 1000000) {
+    return res.status(400).json({ error: 'Low-stock threshold must be a whole number 0 or greater' });
+  }
+  values.low_stock_threshold = body.low_stock_threshold;
+
   await pool.execute(
-    `INSERT INTO settings (id, shop_name, contact_phone, address, gcash_name, gcash_number)
-     VALUES (1, ?, ?, ?, ?, ?)
+    `INSERT INTO settings (
+       id, shop_name, contact_phone, address, gcash_name, gcash_number,
+       payment_cod_enabled, payment_gcash_enabled, payment_card_enabled, low_stock_threshold
+     )
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        shop_name = VALUES(shop_name),
        contact_phone = VALUES(contact_phone),
        address = VALUES(address),
        gcash_name = VALUES(gcash_name),
-       gcash_number = VALUES(gcash_number)`,
-    [values.shop_name, values.contact_phone, values.address, values.gcash_name, values.gcash_number]
+       gcash_number = VALUES(gcash_number),
+       payment_cod_enabled = VALUES(payment_cod_enabled),
+       payment_gcash_enabled = VALUES(payment_gcash_enabled),
+       payment_card_enabled = VALUES(payment_card_enabled),
+       low_stock_threshold = VALUES(low_stock_threshold)`,
+    [
+      values.shop_name,
+      values.contact_phone,
+      values.address,
+      values.gcash_name,
+      values.gcash_number,
+      values.payment_cod_enabled ? 1 : 0,
+      values.payment_gcash_enabled ? 1 : 0,
+      values.payment_card_enabled ? 1 : 0,
+      values.low_stock_threshold,
+    ]
   );
 
   res.json({ message: 'Settings updated', ...values });
@@ -942,10 +1010,13 @@ async function getDashboard(req, res) {
      WHERE status = 'refund_pending'`
   );
 
+  const lowStockThreshold = await getLowStockThreshold();
+
   const [[lowStockCountRow]] = await pool.execute(
     `SELECT COUNT(*) AS lowStockCount
      FROM product_variants
-     WHERE stock < 5`
+     WHERE stock < ?`,
+    [lowStockThreshold]
   );
 
   const [dailyRows] = await pool.execute(
@@ -1024,9 +1095,10 @@ async function getDashboard(req, res) {
             pv.size, pv.color, pv.price, pv.stock
      FROM product_variants pv
      JOIN products p ON p.id = pv.product_id
-     WHERE pv.stock < 5
+     WHERE pv.stock < ?
      ORDER BY pv.stock, p.name, pv.id
-     LIMIT 10`
+     LIMIT 10`,
+    [lowStockThreshold]
   );
 
   const [recentOrders] = await pool.execute(
@@ -1041,6 +1113,7 @@ async function getDashboard(req, res) {
   );
 
   res.json({
+    lowStockThreshold,
     cards: {
       ordersToday: Number(ordersTodayRow.ordersToday),
       salesToday: Number(salesTodayRow.salesToday),

@@ -15,6 +15,7 @@ const cardNumberInput = document.getElementById('card-number');
 const cardExpiryInput = document.getElementById('card-expiry');
 const cardCvvInput = document.getElementById('card-cvv');
 const cardError = document.getElementById('card-error');
+const noPaymentMethods = document.getElementById('no-payment-methods');
 const placeOrderButton = document.getElementById('place-order');
 
 let hasSavedAddress = false;
@@ -47,7 +48,7 @@ async function loadCheckout() {
     const [cartResponse, addressResponse, settingsResponse] = await Promise.all([
       fetch('/api/cart'),
       fetch('/api/address'),
-      fetch('/api/settings'),
+      fetch('/api/settings/public'),
     ]);
 
     if (redirectIfUnauthorized(cartResponse) || redirectIfUnauthorized(addressResponse)) {
@@ -78,6 +79,7 @@ async function loadCheckout() {
     checkoutContent.hidden = false;
     renderCartSummary(cart);
     showAddress(address);
+    applyPaymentSettings();
     updatePaymentFields();
   } catch (error) {
     checkoutMessage.textContent = error.message;
@@ -221,6 +223,48 @@ function validateCardFields() {
     return 'Enter a 3- or 4-digit CVV.';
   }
   return '';
+}
+
+// Hide disabled payment methods based on public shop settings.
+function applyPaymentSettings() {
+  if (!shopSettings) {
+    return;
+  }
+  const enabledMap = {
+    cod: Boolean(shopSettings.payment_cod_enabled),
+    gcash: Boolean(shopSettings.payment_gcash_enabled),
+    card: Boolean(shopSettings.payment_card_enabled),
+  };
+
+  let enabledCount = 0;
+  let firstEnabled = null;
+  checkoutForm.querySelectorAll('[data-payment-option]').forEach((optionEl) => {
+    const method = optionEl.dataset.paymentOption;
+    const enabled = enabledMap[method] !== false;
+    const radio = optionEl.querySelector('input[type="radio"]');
+    optionEl.hidden = !enabled;
+    if (radio) {
+      radio.disabled = !enabled;
+      if (!enabled && radio.checked) {
+        radio.checked = false;
+      }
+      if (enabled) {
+        enabledCount += 1;
+        if (!firstEnabled) {
+          firstEnabled = radio;
+        }
+        radio.required = enabledCount === 1;
+      }
+    }
+  });
+
+  if (noPaymentMethods) {
+    noPaymentMethods.hidden = enabledCount > 0;
+  }
+  placeOrderButton.disabled = enabledCount === 0;
+  if (firstEnabled && !checkoutForm.elements.paymentMethod.value) {
+    firstEnabled.required = true;
+  }
 }
 
 // Show GCash instructions or simulated Card fields based on selection.

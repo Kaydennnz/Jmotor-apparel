@@ -59,9 +59,10 @@
 
             <fieldset class="payment-methods">
               <legend>Payment method</legend>
-              <label><input type="radio" name="paymentMethod" value="cod" required> Cash on delivery</label>
-              <label><input type="radio" name="paymentMethod" value="gcash"> GCash</label>
-              <label><input type="radio" name="paymentMethod" value="card"> Card</label>
+              <label data-payment-option="cod"><input type="radio" name="paymentMethod" value="cod" required> Cash on delivery</label>
+              <label data-payment-option="gcash"><input type="radio" name="paymentMethod" value="gcash"> GCash</label>
+              <label data-payment-option="card"><input type="radio" name="paymentMethod" value="card"> Card</label>
+              <p id="no-payment-methods" class="field-error" hidden>No payment methods are currently available.</p>
 
               <div id="gcash-fields" class="payment-subbox" hidden>
                 <p id="gcash-instructions" class="payment-info-note"></p>

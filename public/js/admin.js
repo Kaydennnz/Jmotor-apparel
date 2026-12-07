@@ -170,7 +170,7 @@ async function loadDashboard() {
     {
       label: 'Low stock',
       value: String(data.cards.lowStockCount),
-      sub: 'Variants with stock < 5',
+      sub: `Variants with stock < ${data.lowStockThreshold ?? 5}`,
       onClick: () => {
         panelShell.switchSection('products');
       },
@@ -215,10 +215,11 @@ async function loadDashboard() {
   }
 
   // Low stock list
+  const threshold = data.lowStockThreshold ?? 5;
   const lowStockCard = createEl('section', 'admin-card');
-  lowStockCard.append(createTextElement('h2', '', 'Low-stock variants (< 5)'));
+  lowStockCard.append(createTextElement('h2', '', `Low-stock variants (< ${threshold})`));
   if (data.lowStockVariants.length === 0) {
-    lowStockCard.append(createTextElement('p', 'admin-empty', 'All variants have 5 or more in stock.'));
+    lowStockCard.append(createTextElement('p', 'admin-empty', `All variants have ${threshold} or more in stock.`));
   } else {
     const list = createEl('ul', 'dashboard-feed-list');
     data.lowStockVariants.forEach((v) => {
@@ -980,7 +981,7 @@ async function loadReports() {
   const grid = createEl('div', 'admin-report-grid');
 
   const countsCard = createEl('section', 'admin-card');
-  countsCard.append(createTextElement('h2', '', 'Orders by status'));
+  countsCard.append(createTextElement('h2', '', 'Orders placed in range'));
   const counts = createEl('dl', 'admin-count-list');
   report.orderCounts.forEach((entry) => {
     counts.append(
@@ -1058,6 +1059,10 @@ async function loadSettings() {
   settingsForm.elements.address.value = settings.address || '';
   settingsForm.elements.gcash_name.value = settings.gcash_name || '';
   settingsForm.elements.gcash_number.value = settings.gcash_number || '';
+  settingsForm.elements.low_stock_threshold.value = String(settings.low_stock_threshold ?? 5);
+  settingsForm.elements.payment_cod_enabled.checked = settings.payment_cod_enabled !== false;
+  settingsForm.elements.payment_gcash_enabled.checked = settings.payment_gcash_enabled !== false;
+  settingsForm.elements.payment_card_enabled.checked = settings.payment_card_enabled !== false;
 }
 
 async function saveSettings(event) {
@@ -1065,12 +1070,19 @@ async function saveSettings(event) {
   clearFormErrors(settingsForm);
   setMessage('');
 
+  const thresholdRaw = settingsForm.elements.low_stock_threshold.value;
+  const thresholdNum = thresholdRaw === '' ? NaN : Number(thresholdRaw);
+
   const payload = {
     shop_name: settingsForm.elements.shop_name.value.trim(),
     contact_phone: settingsForm.elements.contact_phone.value.trim(),
     address: settingsForm.elements.address.value.trim(),
     gcash_name: settingsForm.elements.gcash_name.value.trim(),
     gcash_number: settingsForm.elements.gcash_number.value.trim(),
+    low_stock_threshold: thresholdNum,
+    payment_cod_enabled: settingsForm.elements.payment_cod_enabled.checked,
+    payment_gcash_enabled: settingsForm.elements.payment_gcash_enabled.checked,
+    payment_card_enabled: settingsForm.elements.payment_card_enabled.checked,
   };
 
   let valid = true;
@@ -1094,13 +1106,17 @@ async function saveSettings(event) {
     setFieldError(settingsForm, 'gcash_number', 'Enter a valid 11-digit number (09XXXXXXXXX).');
     valid = false;
   }
+  if (!Number.isInteger(payload.low_stock_threshold) || payload.low_stock_threshold < 0) {
+    setFieldError(settingsForm, 'low_stock_threshold', 'Enter a whole number 0 or greater.');
+    valid = false;
+  }
   if (!valid) {
     return;
   }
 
   const { confirmed } = await confirmDialog({
     title: 'Save shop settings',
-    message: 'Update shop contact and GCash payment settings?',
+    message: 'Update shop contact, payment method, and threshold settings?',
     confirmText: 'Save settings',
     onConfirm: () => requestJson('/api/admin/settings', jsonOptions('PUT', payload)),
   });
