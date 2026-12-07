@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const express = require('express');
 const pool = require('../db');
 const { requireRole } = require('../middleware/auth');
@@ -101,7 +100,7 @@ async function checkout(req, res) {
     }
   } else if (paymentMethod === 'card') {
     paymentStatus = 'paid';
-    referenceNumber = `SIM-${String(crypto.randomInt(0, 1000000)).padStart(6, '0')}`;
+    referenceNumber = 'SIMULATED';
   }
 
   const providedAddress = body.address === undefined ? null : validateAddress(body.address);

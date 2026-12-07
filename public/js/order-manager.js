@@ -121,7 +121,7 @@ function initOrderManager(root, { onOrderUpdated } = {}) {
     messageEl.textContent = 'Loading orders...';
     const params = new URLSearchParams({
       page: String(currentPage),
-      limit: '10',
+      pageSize: '10',
     });
     if (statusSelect.value) {
       params.set('status', statusSelect.value);

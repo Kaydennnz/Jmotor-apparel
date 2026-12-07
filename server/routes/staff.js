@@ -64,8 +64,8 @@ async function getOrders(req, res) {
   }
 
   const page = parsePositiveInt(req.query.page, 1);
-  const limit = parsePositiveInt(req.query.limit, 10, 50);
-  if (page === null || limit === null) {
+  const pageSize = parsePositiveInt(req.query.pageSize ?? req.query.limit, 10, 50);
+  if (page === null || pageSize === null) {
     return res.status(400).json({ error: 'Invalid pagination parameters' });
   }
 
@@ -110,9 +110,9 @@ async function getOrders(req, res) {
     params
   );
   const total = Number(countRows[0].total);
-  const pages = Math.max(1, Math.ceil(total / limit));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pages);
-  const offset = (safePage - 1) * limit;
+  const offset = (safePage - 1) * pageSize;
 
   const [orders] = await pool.execute(
     `SELECT o.id, o.created_at, u.display_name AS customerName,
@@ -128,7 +128,7 @@ async function getOrders(req, res) {
      JOIN users u ON u.id = o.user_id
      ${whereClause}
      ORDER BY o.created_at DESC, o.id DESC
-     LIMIT ${limit} OFFSET ${offset}`,
+     LIMIT ${pageSize} OFFSET ${offset}`,
     params
   );
 
@@ -140,6 +140,7 @@ async function getOrders(req, res) {
     })),
     total,
     page: safePage,
+    pageSize,
     pages,
   });
 }

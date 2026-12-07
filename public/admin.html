@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin Panel | Jmotor Apparel</title>
     <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <script src="/js/ui.js" defer></script>
     <script src="/js/order-manager.js" defer></script>
     <script src="/js/admin.js" defer></script>
@@ -108,12 +109,23 @@
             <section class="panel-section" data-section="reports" aria-labelledby="admin-reports-heading" hidden>
               <div class="panel-section-header">
                 <h1 id="admin-reports-heading">Reports</h1>
-                <select id="reports-range" class="reports-range-select" aria-label="Report date range">
-                  <option value="all">All time</option>
-                  <option value="today">Today</option>
-                  <option value="7d">Last 7 days</option>
-                  <option value="30d">Last 30 days</option>
-                </select>
+                <div class="reports-controls">
+                  <select id="reports-range" class="reports-range-select" aria-label="Report date range">
+                    <option value="all">All time</option>
+                    <option value="today">Today</option>
+                    <option value="7d">Last 7 days</option>
+                    <option value="30d">Last 30 days</option>
+                    <option value="custom">Custom range</option>
+                  </select>
+                  <div id="reports-custom-dates" class="reports-custom-dates" hidden>
+                    <input id="reports-start-date" type="date" aria-label="Start date">
+                    <input id="reports-end-date" type="date" aria-label="End date">
+                    <button id="reports-apply-dates" type="button" class="secondary-button admin-small-button">Apply</button>
+                  </div>
+                  <button id="reports-export-csv" type="button" class="secondary-button admin-small-button">
+                    Export CSV
+                  </button>
+                </div>
               </div>
               <div id="admin-reports"></div>
             </section>

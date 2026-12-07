@@ -2148,6 +2148,73 @@ select {
   margin-top: 0;
 }
 
+.dashboard-chart-card {
+  margin: 16px 0;
+}
+
+.dashboard-chart-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.dashboard-chart-header h2 {
+  margin: 0;
+}
+
+.dashboard-chart-toggle {
+  display: flex;
+  gap: 8px;
+}
+
+.dashboard-chart-toggle .is-active {
+  background: #14251e;
+  color: #fff;
+  border-color: #14251e;
+}
+
+.dashboard-chart-wrap {
+  position: relative;
+  height: 240px;
+}
+
+.reports-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.reports-custom-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.reports-custom-dates[hidden] {
+  display: none;
+}
+
+.reports-custom-dates input[type="date"] {
+  min-height: 36px;
+  border: 1px solid #c9d1cb;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+}
+
+.report-table-card {
+  margin-top: 16px;
+}
+
+.report-table-card h2 {
+  margin-top: 0;
+}
+
 .product-filters {
   display: grid;
   grid-template-columns: minmax(180px, 1.5fr) minmax(160px, 1fr);

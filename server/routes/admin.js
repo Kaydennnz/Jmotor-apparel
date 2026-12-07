@@ -542,85 +542,286 @@ async function toggleStaffActive(req, res) {
   }
 }
 
+function isValidDateString(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function parseReportRange(query) {
+  const range = query.range || 'all';
+  if (!['all', 'today', '7d', '30d', 'custom'].includes(range)) {
+    return { error: 'Invalid date range' };
+  }
+  if (range !== 'custom') {
+    return { range, startDate: null, endDate: null };
+  }
+  const { startDate, endDate } = query;
+  if (!isValidDateString(startDate) || !isValidDateString(endDate)) {
+    return { error: 'Valid startDate and endDate (YYYY-MM-DD) are required for custom range' };
+  }
+  if (startDate > endDate) {
+    return { error: 'startDate must be on or before endDate' };
+  }
+  return { range, startDate, endDate };
+}
+
+function buildPhDateCondition(columnSql, { range, startDate, endDate }) {
+  const phCol = `DATE(CONVERT_TZ(${columnSql}, @@session.time_zone, '+08:00'))`;
+  const phToday = "DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+08:00'))";
+
+  if (range === 'today') {
+    return { sql: `${phCol} = ${phToday}`, params: [] };
+  }
+  if (range === '7d') {
+    return { sql: `${phCol} >= DATE_SUB(${phToday}, INTERVAL 6 DAY) AND ${phCol} <= ${phToday}`, params: [] };
+  }
+  if (range === '30d') {
+    return { sql: `${phCol} >= DATE_SUB(${phToday}, INTERVAL 29 DAY) AND ${phCol} <= ${phToday}`, params: [] };
+  }
+  if (range === 'custom') {
+    return { sql: `${phCol} BETWEEN ? AND ?`, params: [startDate, endDate] };
+  }
+  return { sql: '', params: [] };
+}
+
+const deliveredSubquery = `
+  SELECT order_id, MAX(created_at) AS delivered_at
+  FROM order_status_logs
+  WHERE new_status = 'delivered'
+  GROUP BY order_id
+`;
+
 async function getReports(req, res) {
-  const range = req.query.range || 'all';
-  if (!['today', '7d', '30d', 'all'].includes(range)) {
-    return res.status(400).json({ error: 'Invalid date range' });
+  const rangeSpec = parseReportRange(req.query);
+  if (rangeSpec.error) {
+    return res.status(400).json({ error: rangeSpec.error });
   }
 
   const page = parsePositiveInt(req.query.page, 1);
-  const limit = parsePositiveInt(req.query.limit, 10, 50);
-  if (page === null || limit === null) {
+  const pageSize = parsePositiveInt(req.query.pageSize ?? req.query.limit, 10, 50);
+  if (page === null || pageSize === null) {
     return res.status(400).json({ error: 'Invalid pagination parameters' });
   }
 
-  let dateCondition = '';
-  if (range === 'today') {
-    dateCondition = 'DATE(created_at) = CURDATE()';
-  } else if (range === '7d') {
-    dateCondition = 'created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)';
-  } else if (range === '30d') {
-    dateCondition = 'created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)';
-  }
+  const deliveredFilter = buildPhDateCondition('dl.delivered_at', rangeSpec);
+  const deliveredWhere = deliveredFilter.sql
+    ? `WHERE o.status = 'delivered' AND ${deliveredFilter.sql}`
+    : "WHERE o.status = 'delivered'";
 
-  const salesWhere = dateCondition
-    ? `WHERE status = ? AND ${dateCondition}`
-    : 'WHERE status = ?';
-  const [sales] = await pool.execute(
-    `SELECT COALESCE(SUM(total_amount), 0) AS totalSales
-     FROM orders
-     ${salesWhere}`,
-    ['delivered']
+  const [[totalsRow]] = await pool.execute(
+    `SELECT COUNT(DISTINCT o.id) AS deliveredOrderCount,
+            COALESCE(SUM(oi.quantity), 0) AS totalUnits,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS totalSales
+     FROM orders o
+     JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+     JOIN order_items oi ON oi.order_id = o.id
+     ${deliveredWhere}`,
+    deliveredFilter.params
   );
 
-  const countsWhere = dateCondition ? `WHERE ${dateCondition}` : '';
+  const createdFilter = buildPhDateCondition('o.created_at', rangeSpec);
+  const countsWhere = createdFilter.sql ? `WHERE ${createdFilter.sql}` : '';
   const [counts] = await pool.execute(
-    `SELECT status, COUNT(*) AS orderCount FROM orders ${countsWhere} GROUP BY status`
+    `SELECT o.status, COUNT(*) AS orderCount
+     FROM orders o
+     ${countsWhere}
+     GROUP BY o.status`,
+    createdFilter.params
   );
-  const countByStatus = new Map(
-    counts.map((row) => [row.status, Number(row.orderCount)])
-  );
+  const countByStatus = new Map(counts.map((row) => [row.status, Number(row.orderCount)]));
 
-  const [[lowCountRow]] = await pool.execute(
-    'SELECT COUNT(*) AS total FROM product_variants WHERE stock < ?',
-    [5]
-  );
-  const lowTotal = Number(lowCountRow.total);
-  const lowPages = Math.max(1, Math.ceil(lowTotal / limit));
-  const safeLowPage = Math.min(page, lowPages);
-  const lowOffset = (safeLowPage - 1) * limit;
-
-  const [lowStock] = await pool.execute(
-    `SELECT pv.id, pv.product_id AS productId, p.name AS productName,
-            pv.size, pv.color, pv.price, pv.stock
-     FROM product_variants pv
+  const [byCategory] = await pool.execute(
+    `SELECT c.id AS categoryId, c.name AS categoryName,
+            COALESCE(SUM(oi.quantity), 0) AS unitsSold,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS revenue
+     FROM orders o
+     JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+     JOIN order_items oi ON oi.order_id = o.id
+     JOIN product_variants pv ON pv.id = oi.variant_id
      JOIN products p ON p.id = pv.product_id
-     WHERE pv.stock < ?
-     ORDER BY pv.stock, p.name, pv.id
-     LIMIT ${limit} OFFSET ${lowOffset}`,
-    [5]
+     JOIN categories c ON c.id = p.category_id
+     ${deliveredWhere}
+     GROUP BY c.id, c.name
+     ORDER BY revenue DESC, c.name ASC`,
+    deliveredFilter.params
+  );
+
+  const [byPaymentMethod] = await pool.execute(
+    `SELECT COALESCE(
+              (SELECT pm.method FROM payments pm WHERE pm.order_id = o.id ORDER BY pm.id DESC LIMIT 1),
+              'unknown'
+            ) AS method,
+            COUNT(DISTINCT o.id) AS orderCount,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS revenue
+     FROM orders o
+     JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+     JOIN order_items oi ON oi.order_id = o.id
+     ${deliveredWhere}
+     GROUP BY method
+     ORDER BY revenue DESC, method ASC`,
+    deliveredFilter.params
+  );
+
+  const [byProduct] = await pool.execute(
+    `SELECT p.id AS productId, p.name AS productName, c.name AS categoryName,
+            COALESCE(SUM(oi.quantity), 0) AS unitsSold,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS revenue
+     FROM orders o
+     JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+     JOIN order_items oi ON oi.order_id = o.id
+     JOIN product_variants pv ON pv.id = oi.variant_id
+     JOIN products p ON p.id = pv.product_id
+     JOIN categories c ON c.id = p.category_id
+     ${deliveredWhere}
+     GROUP BY p.id, p.name, c.name
+     ORDER BY revenue DESC, unitsSold DESC, p.name ASC`,
+    deliveredFilter.params
+  );
+
+  const [[variantCountRow]] = await pool.execute(
+    `SELECT COUNT(*) AS total
+     FROM (
+       SELECT pv.id
+       FROM orders o
+       JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+       JOIN order_items oi ON oi.order_id = o.id
+       JOIN product_variants pv ON pv.id = oi.variant_id
+       ${deliveredWhere}
+       GROUP BY pv.id
+     ) t`,
+    deliveredFilter.params
+  );
+  const total = Number(variantCountRow.total);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, pages);
+  const offset = (safePage - 1) * pageSize;
+
+  const [variantRows] = await pool.execute(
+    `SELECT pv.id AS variantId, p.id AS productId, p.name AS productName,
+            pv.size, pv.color, c.name AS categoryName,
+            COALESCE(SUM(oi.quantity), 0) AS unitsSold,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS revenue
+     FROM orders o
+     JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+     JOIN order_items oi ON oi.order_id = o.id
+     JOIN product_variants pv ON pv.id = oi.variant_id
+     JOIN products p ON p.id = pv.product_id
+     JOIN categories c ON c.id = p.category_id
+     ${deliveredWhere}
+     GROUP BY pv.id, p.id, p.name, pv.size, pv.color, c.name
+     ORDER BY revenue DESC, unitsSold DESC, p.name ASC, pv.id ASC
+     LIMIT ${pageSize} OFFSET ${offset}`,
+    deliveredFilter.params
   );
 
   res.json({
-    range,
-    totalSales: Number(sales[0].totalSales),
+    range: rangeSpec.range,
+    startDate: rangeSpec.startDate,
+    endDate: rangeSpec.endDate,
+    totalSales: Number(totalsRow.totalSales),
+    totalUnits: Number(totalsRow.totalUnits),
+    deliveredOrderCount: Number(totalsRow.deliveredOrderCount),
     orderCounts: orderStatuses.map((status) => ({
       status,
       count: countByStatus.get(status) || 0,
     })),
-    lowStock: {
-      items: lowStock.map((variant) => ({
-        ...variant,
-        id: Number(variant.id),
-        productId: Number(variant.productId),
-        price: Number(variant.price),
-        stock: Number(variant.stock),
+    byCategory: byCategory.map((row) => ({
+      categoryId: Number(row.categoryId),
+      categoryName: row.categoryName,
+      unitsSold: Number(row.unitsSold),
+      revenue: Number(row.revenue),
+    })),
+    byPaymentMethod: byPaymentMethod.map((row) => ({
+      method: row.method,
+      orderCount: Number(row.orderCount),
+      revenue: Number(row.revenue),
+    })),
+    byProduct: byProduct.map((row, idx) => ({
+      rank: idx + 1,
+      productId: Number(row.productId),
+      productName: row.productName,
+      categoryName: row.categoryName,
+      unitsSold: Number(row.unitsSold),
+      revenue: Number(row.revenue),
+    })),
+    items: {
+      items: variantRows.map((row, idx) => ({
+        rank: offset + idx + 1,
+        variantId: Number(row.variantId),
+        productId: Number(row.productId),
+        productName: row.productName,
+        size: row.size,
+        color: row.color,
+        categoryName: row.categoryName,
+        unitsSold: Number(row.unitsSold),
+        revenue: Number(row.revenue),
       })),
-      total: lowTotal,
-      page: safeLowPage,
-      pages: lowPages,
+      total,
+      page: safePage,
+      pageSize,
+      pages,
     },
   });
+}
+
+function escapeCsvCell(value) {
+  let str = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+async function exportReportsCsv(req, res) {
+  const rangeSpec = parseReportRange(req.query);
+  if (rangeSpec.error) {
+    return res.status(400).json({ error: rangeSpec.error });
+  }
+
+  const deliveredFilter = buildPhDateCondition('dl.delivered_at', rangeSpec);
+  const deliveredWhere = deliveredFilter.sql
+    ? `WHERE o.status = 'delivered' AND ${deliveredFilter.sql}`
+    : "WHERE o.status = 'delivered'";
+
+  const [rows] = await pool.execute(
+    `SELECT p.name AS productName, pv.size, pv.color, c.name AS categoryName,
+            COALESCE(SUM(oi.quantity), 0) AS unitsSold,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS revenue
+     FROM orders o
+     JOIN (${deliveredSubquery}) dl ON dl.order_id = o.id
+     JOIN order_items oi ON oi.order_id = o.id
+     JOIN product_variants pv ON pv.id = oi.variant_id
+     JOIN products p ON p.id = pv.product_id
+     JOIN categories c ON c.id = p.category_id
+     ${deliveredWhere}
+     GROUP BY pv.id, p.name, pv.size, pv.color, c.name
+     ORDER BY revenue DESC, unitsSold DESC, p.name ASC, pv.id ASC`,
+    deliveredFilter.params
+  );
+
+  const lines = ['Rank,Product,Variant,Category,Units Sold,Revenue'];
+  rows.forEach((row, idx) => {
+    const variantLabel = `${row.size || 'Default size'} / ${row.color || 'Default color'}`;
+    lines.push([
+      idx + 1,
+      row.productName,
+      variantLabel,
+      row.categoryName,
+      Number(row.unitsSold),
+      Number(row.revenue).toFixed(2),
+    ].map(escapeCsvCell).join(','));
+  });
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="jmotor-sales-report-${rangeSpec.range}.csv"`);
+  res.send(lines.join('\r\n'));
 }
 
 async function getSettings(req, res) {
@@ -667,21 +868,64 @@ async function updateSettings(req, res) {
   }
 
   await pool.execute(
-    `UPDATE settings
-     SET shop_name = ?, contact_phone = ?, address = ?, gcash_name = ?, gcash_number = ?
-     WHERE id = 1`,
+    `INSERT INTO settings (id, shop_name, contact_phone, address, gcash_name, gcash_number)
+     VALUES (1, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       shop_name = VALUES(shop_name),
+       contact_phone = VALUES(contact_phone),
+       address = VALUES(address),
+       gcash_name = VALUES(gcash_name),
+       gcash_number = VALUES(gcash_number)`,
     [values.shop_name, values.contact_phone, values.address, values.gcash_name, values.gcash_number]
   );
 
   res.json({ message: 'Settings updated', ...values });
 }
 
+function getPhDateString(offsetDays = 0) {
+  const phNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  phNow.setUTCDate(phNow.getUTCDate() + offsetDays);
+  return phNow.toISOString().slice(0, 10);
+}
+
+function buildDailySeries(days, salesByDay) {
+  const series = [];
+  for (let i = -(days - 1); i <= 0; i += 1) {
+    const date = getPhDateString(i);
+    series.push({
+      date,
+      sales: salesByDay.get(date) || 0,
+    });
+  }
+  return series;
+}
+
 async function getDashboard(req, res) {
+  const phTodayExpr = "DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+08:00'))";
+
   const [[ordersTodayRow]] = await pool.execute(
-    `SELECT COUNT(*) AS ordersToday,
-            COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS salesToday
+    `SELECT COUNT(*) AS ordersToday
      FROM orders
-     WHERE DATE(created_at) = CURDATE()`
+     WHERE DATE(CONVERT_TZ(created_at, @@session.time_zone, '+08:00')) = ${phTodayExpr}`
+  );
+
+  const [[salesTodayRow]] = await pool.execute(
+    `SELECT COALESCE(SUM(o.total_amount), 0) AS salesToday
+     FROM orders o
+     JOIN (
+       SELECT order_id, MAX(created_at) AS delivered_at
+       FROM order_status_logs
+       WHERE new_status = 'delivered'
+       GROUP BY order_id
+     ) dl ON dl.order_id = o.id
+     WHERE o.status = 'delivered'
+       AND DATE(CONVERT_TZ(dl.delivered_at, @@session.time_zone, '+08:00')) = ${phTodayExpr}`
+  );
+
+  const [[pendingRow]] = await pool.execute(
+    `SELECT COUNT(*) AS pendingOrders
+     FROM orders
+     WHERE status = 'pending'`
   );
 
   const [[needsActionRow]] = await pool.execute(
@@ -704,12 +948,32 @@ async function getDashboard(req, res) {
      WHERE stock < 5`
   );
 
+  const [dailyRows] = await pool.execute(
+    `SELECT DATE_FORMAT(CONVERT_TZ(dl.delivered_at, @@session.time_zone, '+08:00'), '%Y-%m-%d') AS day,
+            COALESCE(SUM(o.total_amount), 0) AS sales
+     FROM orders o
+     JOIN (
+       SELECT order_id, MAX(created_at) AS delivered_at
+       FROM order_status_logs
+       WHERE new_status = 'delivered'
+       GROUP BY order_id
+     ) dl ON dl.order_id = o.id
+     WHERE o.status = 'delivered'
+       AND DATE(CONVERT_TZ(dl.delivered_at, @@session.time_zone, '+08:00')) >= DATE_SUB(${phTodayExpr}, INTERVAL 29 DAY)
+       AND DATE(CONVERT_TZ(dl.delivered_at, @@session.time_zone, '+08:00')) <= ${phTodayExpr}
+     GROUP BY day
+     ORDER BY day`
+  );
+  const salesByDay = new Map(dailyRows.map((row) => [row.day, Number(row.sales)]));
+  const dailySales30 = buildDailySeries(30, salesByDay);
+  const dailySales7 = dailySales30.slice(-7);
+
   const [orderLogs] = await pool.execute(
     `SELECT l.id, l.order_id AS orderId, l.old_status AS oldStatus, l.new_status AS newStatus,
             l.reason, l.created_at AS createdAt, u.display_name AS changedByName
      FROM order_status_logs l
      JOIN users u ON u.id = l.changed_by
-     WHERE DATE(l.created_at) = CURDATE()
+     WHERE DATE(CONVERT_TZ(l.created_at, @@session.time_zone, '+08:00')) = ${phTodayExpr}
      ORDER BY l.created_at DESC, l.id DESC
      LIMIT 10`
   );
@@ -722,7 +986,7 @@ async function getDashboard(req, res) {
      JOIN users u ON u.id = s.changed_by
      JOIN product_variants pv ON pv.id = s.variant_id
      JOIN products p ON p.id = pv.product_id
-     WHERE DATE(s.created_at) = CURDATE()
+     WHERE DATE(CONVERT_TZ(s.created_at, @@session.time_zone, '+08:00')) = ${phTodayExpr}
      ORDER BY s.created_at DESC, s.id DESC
      LIMIT 10`
   );
@@ -779,11 +1043,14 @@ async function getDashboard(req, res) {
   res.json({
     cards: {
       ordersToday: Number(ordersTodayRow.ordersToday),
-      salesToday: Number(ordersTodayRow.salesToday),
+      salesToday: Number(salesTodayRow.salesToday),
+      pendingOrders: Number(pendingRow.pendingOrders),
       needsAction: Number(needsActionRow.needsAction),
       refundsPending: Number(refundsRow.refundsPending),
       lowStockCount: Number(lowStockCountRow.lowStockCount),
     },
+    dailySales7,
+    dailySales30,
     activityFeed,
     lowStockVariants: lowStockVariants.map((v) => ({
       ...v,
@@ -811,7 +1078,9 @@ router.post('/staff', requireLogin, requireRole('admin'), createStaff);
 router.get('/staff', requireLogin, requireRole('admin'), getStaff);
 router.patch('/staff/:id/active', requireLogin, requireRole('admin'), toggleStaffActive);
 router.get('/reports', requireLogin, requireRole('admin'), getReports);
+router.get('/reports/export', requireLogin, requireRole('admin'), exportReportsCsv);
 router.get('/settings', requireLogin, requireRole('admin'), getSettings);
+router.put('/settings', requireLogin, requireRole('admin'), updateSettings);
 router.patch('/settings', requireLogin, requireRole('admin'), updateSettings);
 
 module.exports = router;

@@ -1,5 +1,15 @@
 const accountLinks = document.getElementById('account-links');
 const roleBanner = document.getElementById('role-banner');
+const customerPages = new Set(['/', '/index.html', '/cart.html', '/checkout.html', '/orders.html']);
+
+// Redirect staff or admin away from customer storefront/checkout pages.
+function redirectStaffFromStorefront(role) {
+  if ((role === 'admin' || role === 'staff') && customerPages.has(window.location.pathname)) {
+    window.location.replace(role === 'admin' ? '/admin.html' : '/staff.html');
+    return true;
+  }
+  return false;
+}
 
 // Add an account link with a safe text label.
 function addAccountLink(label, href) {
@@ -39,6 +49,9 @@ async function loadAccountNavigation() {
     const response = await fetch('/api/auth/me');
     if (response.ok) {
       const user = await response.json();
+      if (redirectStaffFromStorefront(user.role)) {
+        return;
+      }
       const greeting = document.createElement('span');
       greeting.className = 'account-greeting';
       greeting.textContent = `Hi, ${user.displayName}`;

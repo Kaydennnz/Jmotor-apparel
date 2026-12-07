@@ -15,6 +15,11 @@ const productSearchInput = document.getElementById('product-search');
 const productCategoryFilter = document.getElementById('product-category-filter');
 const productsPaginationEl = document.getElementById('admin-products-pagination');
 const reportsRangeSelect = document.getElementById('reports-range');
+const reportsCustomDates = document.getElementById('reports-custom-dates');
+const reportsStartDate = document.getElementById('reports-start-date');
+const reportsEndDate = document.getElementById('reports-end-date');
+const reportsApplyDates = document.getElementById('reports-apply-dates');
+const reportsExportCsvBtn = document.getElementById('reports-export-csv');
 
 let categories = [];
 let editingProductId = null;
@@ -24,8 +29,10 @@ let variantProductId = null;
 let orderManager = null;
 let panelShell = null;
 let productsPage = 1;
-let reportsLowStockPage = 1;
+let reportsPage = 1;
 let productSearchTimer = null;
+let dashboardChart = null;
+let dashboardChartDays = 7;
 const expandedProductIds = new Set();
 
 function setMessage(message) {
@@ -125,27 +132,27 @@ async function loadDashboard() {
   const cardsGrid = createEl('div', 'dashboard-grid');
   const cardSpecs = [
     {
-      label: 'Orders today',
-      value: String(data.cards.ordersToday),
-      sub: 'View today’s orders',
-      onClick: () => {
-        panelShell.switchSection('orders', { skipCallback: true });
-        orderManager.applyFilters({ range: 'today' });
-      },
-    },
-    {
       label: 'Sales today',
       value: formatPrice(data.cards.salesToday),
-      sub: 'ordered today, excl. cancelled',
+      sub: 'Delivered today (PH time)',
+      onClick: () => {
+        panelShell.switchSection('orders', { skipCallback: true });
+        orderManager.applyFilters({ status: 'delivered', range: 'today' });
+      },
+    },
+    {
+      label: 'Orders today',
+      value: String(data.cards.ordersToday),
+      sub: 'Placed today (PH time)',
       onClick: () => {
         panelShell.switchSection('orders', { skipCallback: true });
         orderManager.applyFilters({ range: 'today' });
       },
     },
     {
-      label: 'Needs action',
-      value: String(data.cards.needsAction),
-      sub: 'Pending or unpaid GCash',
+      label: 'Pending orders',
+      value: String(data.cards.pendingOrders),
+      sub: 'Awaiting confirmation',
       onClick: () => {
         panelShell.switchSection('orders', { skipCallback: true });
         orderManager.applyFilters({ status: 'pending' });
@@ -265,8 +272,81 @@ async function loadDashboard() {
     recentCard.append(tableWrap);
   }
 
+  // Daily sales chart (7d / 30d)
+  const chartCard = createEl('section', 'admin-card dashboard-chart-card');
+  const chartHeader = createEl('div', 'dashboard-chart-header');
+  chartHeader.append(createTextElement('h2', '', 'Daily delivered sales'));
+
+  const toggleGroup = createEl('div', 'dashboard-chart-toggle');
+  const btn7 = createButton('Last 7 days', () => {
+    dashboardChartDays = 7;
+    renderSalesChart();
+  }, 'secondary-button admin-small-button');
+  const btn30 = createButton('Last 30 days', () => {
+    dashboardChartDays = 30;
+    renderSalesChart();
+  }, 'secondary-button admin-small-button');
+  toggleGroup.append(btn7, btn30);
+  chartHeader.append(toggleGroup);
+
+  const chartWrap = createEl('div', 'dashboard-chart-wrap');
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-label', 'Daily delivered sales chart');
+  chartWrap.append(canvas);
+  chartCard.append(chartHeader, chartWrap);
+
+  function renderSalesChart() {
+    btn7.classList.toggle('is-active', dashboardChartDays === 7);
+    btn30.classList.toggle('is-active', dashboardChartDays === 30);
+
+    if (dashboardChart) {
+      dashboardChart.destroy();
+      dashboardChart = null;
+    }
+
+    const series = dashboardChartDays === 30 ? data.dailySales30 : data.dailySales7;
+    if (typeof window.Chart !== 'function') {
+      chartWrap.replaceChildren(createTextElement('p', 'admin-empty', 'Chart library could not be loaded.'));
+      return;
+    }
+
+    dashboardChart = new window.Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: series.map((d) => d.date.slice(5)),
+        datasets: [{
+          label: 'Sales (PHP)',
+          data: series.map((d) => d.sales),
+          backgroundColor: '#1f4f38',
+          borderRadius: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => formatPrice(ctx.parsed.y),
+            },
+          },
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (val) => `₱${Number(val).toLocaleString('en-PH')}`,
+            },
+          },
+        },
+      },
+    });
+  }
+
   lowerGrid.append(activityCard, lowStockCard);
-  adminDashboard.append(cardsGrid, lowerGrid, recentCard);
+  adminDashboard.append(cardsGrid, chartCard, lowerGrid, recentCard);
+  renderSalesChart();
 }
 
 function populateCategoryOptions() {
@@ -821,30 +901,87 @@ async function createStaff(event) {
   }
 }
 
-async function loadReports() {
-  const params = new URLSearchParams({
-    range: reportsRangeSelect.value || 'all',
-    page: String(reportsLowStockPage),
-    limit: '10',
+function getReportFilterParams() {
+  const range = reportsRangeSelect.value || 'all';
+  const params = new URLSearchParams({ range });
+  if (range === 'custom') {
+    if (reportsStartDate.value) {
+      params.set('startDate', reportsStartDate.value);
+    }
+    if (reportsEndDate.value) {
+      params.set('endDate', reportsEndDate.value);
+    }
+  }
+  return params;
+}
+
+function buildReportTable(headers, rows, emptyText) {
+  if (rows.length === 0) {
+    return createTextElement('p', 'admin-empty', emptyText);
+  }
+  const wrap = createEl('div', 'table-scroll');
+  const table = createEl('table', 'panel-table');
+  const thead = document.createElement('thead');
+  const hRow = document.createElement('tr');
+  headers.forEach((col) => {
+    const th = createEl('th', '', col);
+    th.scope = 'col';
+    hRow.append(th);
   });
+  thead.append(hRow);
+
+  const tbody = document.createElement('tbody');
+  rows.forEach((cells) => {
+    const tr = document.createElement('tr');
+    cells.forEach((cell) => {
+      tr.append(createTextElement('td', '', String(cell)));
+    });
+    tbody.append(tr);
+  });
+
+  table.append(thead, tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+async function loadReports() {
+  const range = reportsRangeSelect.value || 'all';
+  reportsCustomDates.hidden = range !== 'custom';
+  if (range === 'custom' && (!reportsStartDate.value || !reportsEndDate.value)) {
+    setMessage('Choose a start and end date, then click Apply.');
+    return;
+  }
+
+  const params = getReportFilterParams();
+  params.set('page', String(reportsPage));
+  params.set('pageSize', '10');
+
   const report = await requestJson(`/api/admin/reports?${params.toString()}`);
-  reportsLowStockPage = report.lowStock.page;
+  reportsPage = report.items.page;
 
   adminReports.replaceChildren();
-  const salesCard = document.createElement('section');
-  salesCard.className = 'admin-card admin-sales-card';
-  salesCard.append(
-    createTextElement('h2', '', 'Total sales (delivered)'),
-    createTextElement('p', 'admin-sales-total', formatPrice(report.totalSales))
-  );
 
-  const grid = document.createElement('div');
-  grid.className = 'admin-report-grid';
-  const countsCard = document.createElement('section');
-  countsCard.className = 'admin-card';
+  // Summary cards
+  const summaryGrid = createEl('div', 'dashboard-grid');
+  [
+    ['Total sales (delivered)', formatPrice(report.totalSales)],
+    ['Units sold', String(report.totalUnits)],
+    ['Delivered orders', String(report.deliveredOrderCount)],
+  ].forEach(([label, value]) => {
+    const card = createEl('section', 'admin-card dashboard-stat-card');
+    card.append(
+      createTextElement('p', 'dashboard-stat-label', label),
+      createTextElement('p', 'dashboard-stat-value', value)
+    );
+    summaryGrid.append(card);
+  });
+
+  // Status + Category + Payment Method grid
+  const grid = createEl('div', 'admin-report-grid');
+
+  const countsCard = createEl('section', 'admin-card');
   countsCard.append(createTextElement('h2', '', 'Orders by status'));
-  const counts = document.createElement('dl');
-  counts.className = 'admin-count-list';
+  const counts = createEl('dl', 'admin-count-list');
   report.orderCounts.forEach((entry) => {
     counts.append(
       createTextElement('dt', '', entry.status),
@@ -853,31 +990,64 @@ async function loadReports() {
   });
   countsCard.append(counts);
 
-  const stockCard = document.createElement('section');
-  stockCard.className = 'admin-card';
-  stockCard.append(createTextElement('h2', '', 'Low-stock variants (< 5)'));
-  if (report.lowStock.items.length === 0) {
-    stockCard.append(createTextElement('p', 'admin-empty', 'No variants have stock below 5.'));
-  } else {
-    const list = document.createElement('div');
-    list.className = 'admin-low-stock-list';
-    report.lowStock.items.forEach((variant) => {
-      list.append(createTextElement(
-        'p',
-        '',
-        `#${variant.id} · ${variant.productName} · ${variant.size || 'Default size'} · ${variant.color || 'Default color'} · Stock ${variant.stock}`
-      ));
-    });
-    const pagWrap = createEl('div', 'pagination-container');
-    renderPagination(pagWrap, report.lowStock, (nextPage) => {
-      reportsLowStockPage = nextPage;
-      loadReports();
-    });
-    stockCard.append(list, pagWrap);
-  }
+  const catCard = createEl('section', 'admin-card');
+  catCard.append(
+    createTextElement('h2', '', 'Revenue by category'),
+    buildReportTable(
+      ['Category', 'Units', 'Revenue'],
+      report.byCategory.map((c) => [c.categoryName, c.unitsSold, formatPrice(c.revenue)]),
+      'No delivered sales in this range.'
+    )
+  );
 
-  grid.append(countsCard, stockCard);
-  adminReports.append(salesCard, grid);
+  const payCard = createEl('section', 'admin-card');
+  payCard.append(
+    createTextElement('h2', '', 'Revenue by payment method'),
+    buildReportTable(
+      ['Method', 'Orders', 'Revenue'],
+      report.byPaymentMethod.map((p) => [p.method, p.orderCount, formatPrice(p.revenue)]),
+      'No delivered sales in this range.'
+    )
+  );
+
+  grid.append(countsCard, catCard, payCard);
+
+  // Sales per product
+  const productCard = createEl('section', 'admin-card report-table-card');
+  productCard.append(
+    createTextElement('h2', '', 'Sales per product'),
+    buildReportTable(
+      ['Rank', 'Product', 'Category', 'Units sold', 'Revenue'],
+      report.byProduct.map((p) => [`#${p.rank}`, p.productName, p.categoryName, p.unitsSold, formatPrice(p.revenue)]),
+      'No delivered product sales in this range.'
+    )
+  );
+
+  // Sales per variant (paginated)
+  const variantCard = createEl('section', 'admin-card report-table-card');
+  variantCard.append(
+    createTextElement('h2', '', 'Sales per variant'),
+    buildReportTable(
+      ['Rank', 'Product', 'Variant', 'Category', 'Units sold', 'Revenue'],
+      report.items.items.map((v) => [
+        `#${v.rank}`,
+        v.productName,
+        `${v.size || 'Default size'} · ${v.color || 'Default color'}`,
+        v.categoryName,
+        v.unitsSold,
+        formatPrice(v.revenue),
+      ]),
+      'No delivered variant sales in this range.'
+    )
+  );
+  const pagWrap = createEl('div', 'pagination-container');
+  renderPagination(pagWrap, report.items, (nextPage) => {
+    reportsPage = nextPage;
+    loadReports().catch((err) => setMessage(err.message));
+  });
+  variantCard.append(pagWrap);
+
+  adminReports.append(summaryGrid, grid, productCard, variantCard);
 }
 
 async function loadSettings() {
@@ -932,7 +1102,7 @@ async function saveSettings(event) {
     title: 'Save shop settings',
     message: 'Update shop contact and GCash payment settings?',
     confirmText: 'Save settings',
-    onConfirm: () => requestJson('/api/admin/settings', jsonOptions('PATCH', payload)),
+    onConfirm: () => requestJson('/api/admin/settings', jsonOptions('PUT', payload)),
   });
 
   if (confirmed) {
@@ -958,8 +1128,27 @@ productSearchInput.addEventListener('input', () => {
   }, 250);
 });
 reportsRangeSelect.addEventListener('change', () => {
-  reportsLowStockPage = 1;
-  loadReports();
+  reportsPage = 1;
+  if (reportsRangeSelect.value === 'custom') {
+    reportsCustomDates.hidden = false;
+    return;
+  }
+  reportsCustomDates.hidden = true;
+  loadReports().catch((err) => setMessage(err.message));
+});
+reportsApplyDates.addEventListener('click', () => {
+  reportsPage = 1;
+  setMessage('');
+  loadReports().catch((err) => setMessage(err.message));
+});
+reportsExportCsvBtn.addEventListener('click', () => {
+  const range = reportsRangeSelect.value || 'all';
+  if (range === 'custom' && (!reportsStartDate.value || !reportsEndDate.value)) {
+    setMessage('Choose a start and end date before exporting.');
+    return;
+  }
+  const params = getReportFilterParams();
+  window.location.assign(`/api/admin/reports/export?${params.toString()}`);
 });
 productForm.addEventListener('submit', saveProduct);
 variantForm.addEventListener('submit', saveVariant);

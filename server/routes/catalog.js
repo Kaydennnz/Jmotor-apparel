@@ -82,10 +82,10 @@ async function getProduct(req, res) {
   });
 }
 
-// Return public shop settings for the storefront and checkout.
+// Return public GCash payment details for checkout.
 async function getPublicSettings(req, res) {
   const [rows] = await pool.execute(
-    'SELECT shop_name, contact_phone, gcash_name, gcash_number FROM settings WHERE id = 1 LIMIT 1'
+    'SELECT gcash_name, gcash_number FROM settings WHERE id = 1 LIMIT 1'
   );
   if (rows.length === 0) {
     return res.status(404).json({ error: 'Shop settings not found' });
