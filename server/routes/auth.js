@@ -39,6 +39,18 @@ async function requestCode(req, res) {
     return res.status(409).json({ error: 'Phone number is already registered' });
   }
 
+  const [recentCodes] = await pool.execute(
+    `SELECT id FROM verification_codes
+     WHERE phone = ? AND created_at > DATE_SUB(NOW(), INTERVAL 60 SECOND)
+     LIMIT 1`,
+    [phone]
+  );
+  if (recentCodes.length > 0) {
+    return res.status(429).json({
+      error: 'Please wait 60 seconds before requesting another verification code',
+    });
+  }
+
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const codeHash = await bcrypt.hash(code, 10);
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000);

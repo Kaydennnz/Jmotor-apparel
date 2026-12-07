@@ -6,6 +6,13 @@ const bcrypt = require('bcryptjs');
 const mysql = require('mysql2/promise');
 
 async function setupDatabase() {
+  if (!process.env.DB_USER) {
+    throw new Error('Missing DB_USER in .env. Copy .env.example to .env and set DB_USER.');
+  }
+  if (!process.env.SESSION_SECRET) {
+    throw new Error('Missing SESSION_SECRET in .env. Copy .env.example to .env and set SESSION_SECRET.');
+  }
+
   console.warn('Warning: this script drops and recreates the motorshop database.');
 
   const connection = await mysql.createConnection({

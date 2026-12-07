@@ -38,9 +38,10 @@ app.get('/api/health', async (req, res, next) => {
       tables: Number(rows[0].tables),
     });
   } catch (error) {
+    console.error(error);
     res.status(500).json({
       status: 'error',
-      message: error.message,
+      message: 'Database health check failed',
     });
   }
 });
@@ -53,11 +54,15 @@ app.use('/api', ordersRoutes);
 app.use('/api/staff', staffRoutes);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
-// Return application errors as JSON.
+// Return application errors as JSON without leaking internal 500 details.
 app.use((error, req, res, next) => {
-  res.status(error.status || 500).json({
+  const status = error.status || 500;
+  if (status >= 500) {
+    console.error(error);
+  }
+  res.status(status).json({
     status: 'error',
-    message: error.message,
+    message: status >= 500 ? 'Something went wrong' : error.message,
   });
 });
 
