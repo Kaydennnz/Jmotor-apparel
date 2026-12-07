@@ -290,21 +290,26 @@ function initPanelShell({ user, onSectionChange } = {}) {
   }
 
   const navButtons = document.querySelectorAll('.panel-nav-item[data-section]');
+  const switchSection = (target, { skipCallback = false } = {}) => {
+    navButtons.forEach((b) => {
+      const active = b.dataset.section === target;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    document.querySelectorAll('.panel-section[data-section]').forEach((sec) => {
+      sec.hidden = sec.dataset.section !== target;
+    });
+    closeSidebar();
+    if (!skipCallback && typeof onSectionChange === 'function') {
+      onSectionChange(target);
+    }
+  };
+
   navButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = btn.dataset.section;
-      navButtons.forEach((b) => {
-        const active = b.dataset.section === target;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-current', active ? 'page' : 'false');
-      });
-      document.querySelectorAll('.panel-section[data-section]').forEach((sec) => {
-        sec.hidden = sec.dataset.section !== target;
-      });
-      closeSidebar();
-      if (typeof onSectionChange === 'function') {
-        onSectionChange(target);
-      }
+      switchSection(btn.dataset.section);
     });
   });
+
+  return { switchSection };
 }

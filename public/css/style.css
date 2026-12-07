@@ -2105,3 +2105,45 @@ select {
   font-size: 0.85rem;
   font-weight: 700;
 }
+
+/* --- Admin Dashboard --- */
+.dashboard-stat-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.dashboard-stat-link:hover {
+  border-color: #14251e;
+  transform: translateY(-1px);
+}
+
+.dashboard-stat-sub {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: #5a6a62;
+}
+
+.dashboard-lower-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.dashboard-feed-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 0.88rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dashboard-recent-card h2 {
+  margin-top: 0;
+}

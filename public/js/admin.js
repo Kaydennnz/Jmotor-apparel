@@ -17,6 +17,7 @@ let editingVariantId = null;
 let editingVariantOriginal = null;
 let variantProductId = null;
 let orderManager = null;
+let panelShell = null;
 
 function setMessage(message) {
   adminMessage.textContent = message;
@@ -69,7 +70,7 @@ async function initializeAdminPage() {
       return;
     }
 
-    initPanelShell({
+    panelShell = initPanelShell({
       user,
       onSectionChange: (section) => loadSection(section),
     });
@@ -109,27 +110,154 @@ async function loadSection(section) {
 }
 
 async function loadDashboard() {
-  const report = await requestJson('/api/admin/reports');
+  const data = await requestJson('/api/admin/dashboard');
   adminDashboard.replaceChildren();
 
-  const totalOrders = report.orderCounts.reduce((sum, entry) => sum + entry.count, 0);
-  const pendingCount = (report.orderCounts.find((e) => e.status === 'pending') || { count: 0 }).count;
-
-  const cards = [
-    ['Total sales (delivered)', formatPrice(report.totalSales)],
-    ['Total orders', String(totalOrders)],
-    ['Pending orders', String(pendingCount)],
-    ['Low-stock variants (< 5)', String(report.lowStockVariants.length)],
+  const cardsGrid = createEl('div', 'dashboard-grid');
+  const cardSpecs = [
+    {
+      label: 'Orders today',
+      value: String(data.cards.ordersToday),
+      sub: 'View today’s orders',
+      onClick: () => {
+        panelShell.switchSection('orders', { skipCallback: true });
+        orderManager.applyFilters({ range: 'today' });
+      },
+    },
+    {
+      label: 'Sales today',
+      value: formatPrice(data.cards.salesToday),
+      sub: 'ordered today, excl. cancelled',
+      onClick: () => {
+        panelShell.switchSection('orders', { skipCallback: true });
+        orderManager.applyFilters({ range: 'today' });
+      },
+    },
+    {
+      label: 'Needs action',
+      value: String(data.cards.needsAction),
+      sub: 'Pending or unpaid GCash',
+      onClick: () => {
+        panelShell.switchSection('orders', { skipCallback: true });
+        orderManager.applyFilters({ status: 'pending' });
+      },
+    },
+    {
+      label: 'Refunds pending',
+      value: String(data.cards.refundsPending),
+      sub: 'Awaiting refund',
+      onClick: () => {
+        panelShell.switchSection('orders', { skipCallback: true });
+        orderManager.applyFilters({ payment: 'refund_pending' });
+      },
+    },
+    {
+      label: 'Low stock',
+      value: String(data.cards.lowStockCount),
+      sub: 'Variants with stock < 5',
+      onClick: () => {
+        panelShell.switchSection('products');
+      },
+    },
   ];
 
-  cards.forEach(([label, value]) => {
-    const card = createEl('article', 'admin-card dashboard-stat-card');
+  cardSpecs.forEach((spec) => {
+    const card = createEl('button', 'admin-card dashboard-stat-card dashboard-stat-link');
+    card.type = 'button';
     card.append(
-      createTextElement('p', 'dashboard-stat-label', label),
-      createTextElement('p', 'dashboard-stat-value', value)
+      createTextElement('span', 'dashboard-stat-label', spec.label),
+      createTextElement('span', 'dashboard-stat-value', spec.value),
+      createTextElement('span', 'dashboard-stat-sub', spec.sub)
     );
-    adminDashboard.append(card);
+    card.addEventListener('click', spec.onClick);
+    cardsGrid.append(card);
   });
+
+  const lowerGrid = createEl('div', 'dashboard-lower-grid');
+
+  // Today's activity feed
+  const activityCard = createEl('section', 'admin-card');
+  activityCard.append(createTextElement('h2', '', "Today's activity"));
+  if (data.activityFeed.length === 0) {
+    activityCard.append(createTextElement('p', 'admin-empty', 'No activity recorded today.'));
+  } else {
+    const feedList = createEl('ul', 'dashboard-feed-list');
+    data.activityFeed.forEach((item) => {
+      const li = document.createElement('li');
+      const time = formatDate(item.createdAt);
+      if (item.type === 'order') {
+        const transition = item.oldStatus ? `${item.oldStatus} → ${item.newStatus}` : item.newStatus;
+        const reason = item.reason ? ` (${item.reason})` : '';
+        li.textContent = `${time} · Order #${item.orderId} ${transition} by ${item.changedByName}${reason}`;
+      } else {
+        const variantDesc = [item.productName, item.size, item.color].filter(Boolean).join(' ');
+        li.textContent = `${time} · Stock: ${variantDesc} ${item.oldStock} → ${item.newStock} by ${item.changedByName} (${item.reason})`;
+      }
+      feedList.append(li);
+    });
+    activityCard.append(feedList);
+  }
+
+  // Low stock list
+  const lowStockCard = createEl('section', 'admin-card');
+  lowStockCard.append(createTextElement('h2', '', 'Low-stock variants (< 5)'));
+  if (data.lowStockVariants.length === 0) {
+    lowStockCard.append(createTextElement('p', 'admin-empty', 'All variants have 5 or more in stock.'));
+  } else {
+    const list = createEl('ul', 'dashboard-feed-list');
+    data.lowStockVariants.forEach((v) => {
+      const li = document.createElement('li');
+      li.textContent = `#${v.id} · ${v.productName} · ${v.size || 'Default size'} · ${v.color || 'Default color'} · Stock: ${v.stock}`;
+      list.append(li);
+    });
+    lowStockCard.append(list);
+  }
+
+  // 5 most recent orders
+  const recentCard = createEl('section', 'admin-card dashboard-recent-card');
+  recentCard.append(createTextElement('h2', '', 'Recent orders'));
+  if (data.recentOrders.length === 0) {
+    recentCard.append(createTextElement('p', 'admin-empty', 'No orders yet.'));
+  } else {
+    const tableWrap = createEl('div', 'table-scroll');
+    const table = createEl('table', 'panel-table');
+    const thead = document.createElement('thead');
+    const hRow = document.createElement('tr');
+    ['Order #', 'Date', 'Customer', 'Status', 'Total', 'Payment'].forEach((col) => {
+      const th = createEl('th', '', col);
+      th.scope = 'col';
+      hRow.append(th);
+    });
+    thead.append(hRow);
+    const tbody = document.createElement('tbody');
+    data.recentOrders.forEach((order) => {
+      const row = createEl('tr', 'panel-clickable-row');
+      row.tabIndex = 0;
+      row.append(
+        createTextElement('td', '', `#${order.id}`),
+        createTextElement('td', '', formatDate(order.created_at)),
+        createTextElement('td', '', order.customerName || '—'),
+        createTextElement('td', '', order.status),
+        createTextElement('td', '', formatPrice(order.total)),
+        createTextElement('td', '', `${order.paymentMethod || '—'} · ${order.paymentStatus || '—'}`)
+      );
+      const open = () => orderManager.openOrder(order.id);
+      row.addEventListener('click', open);
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
+      tbody.append(row);
+    });
+    table.append(thead, tbody);
+    tableWrap.append(table);
+    recentCard.append(tableWrap);
+  }
+
+  lowerGrid.append(activityCard, lowStockCard);
+  adminDashboard.append(cardsGrid, lowerGrid, recentCard);
 }
 
 function populateCategoryOptions() {

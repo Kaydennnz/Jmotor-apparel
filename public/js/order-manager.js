@@ -396,5 +396,16 @@ function initOrderManager(root, { onOrderUpdated } = {}) {
 
   return {
     reload: loadOrders,
+    applyFilters({ status = '', payment = '', range = 'all', q = '' } = {}) {
+      statusSelect.value = status;
+      paymentSelect.value = payment;
+      rangeSelect.value = range;
+      searchInput.value = q;
+      currentPage = 1;
+      return loadOrders();
+    },
+    openOrder(orderId) {
+      return openOrderDetail(orderId);
+    },
   };
 }

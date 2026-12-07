@@ -461,6 +461,131 @@ async function updateSettings(req, res) {
   res.json({ message: 'Settings updated', ...values });
 }
 
+async function getDashboard(req, res) {
+  const [[ordersTodayRow]] = await pool.execute(
+    `SELECT COUNT(*) AS ordersToday,
+            COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) AS salesToday
+     FROM orders
+     WHERE DATE(created_at) = CURDATE()`
+  );
+
+  const [[needsActionRow]] = await pool.execute(
+    `SELECT COUNT(DISTINCT o.id) AS needsAction
+     FROM orders o
+     LEFT JOIN payments p ON p.order_id = o.id AND p.method = 'gcash' AND p.status = 'unpaid'
+     WHERE o.status = 'pending'
+        OR (o.status != 'cancelled' AND p.id IS NOT NULL)`
+  );
+
+  const [[refundsRow]] = await pool.execute(
+    `SELECT COUNT(*) AS refundsPending
+     FROM payments
+     WHERE status = 'refund_pending'`
+  );
+
+  const [[lowStockCountRow]] = await pool.execute(
+    `SELECT COUNT(*) AS lowStockCount
+     FROM product_variants
+     WHERE stock < 5`
+  );
+
+  const [orderLogs] = await pool.execute(
+    `SELECT l.id, l.order_id AS orderId, l.old_status AS oldStatus, l.new_status AS newStatus,
+            l.reason, l.created_at AS createdAt, u.display_name AS changedByName
+     FROM order_status_logs l
+     JOIN users u ON u.id = l.changed_by
+     WHERE DATE(l.created_at) = CURDATE()
+     ORDER BY l.created_at DESC, l.id DESC
+     LIMIT 10`
+  );
+
+  const [stockLogs] = await pool.execute(
+    `SELECT s.id, s.variant_id AS variantId, s.old_stock AS oldStock, s.new_stock AS newStock,
+            s.reason, s.created_at AS createdAt, u.display_name AS changedByName,
+            p.name AS productName, pv.size, pv.color
+     FROM stock_logs s
+     JOIN users u ON u.id = s.changed_by
+     JOIN product_variants pv ON pv.id = s.variant_id
+     JOIN products p ON p.id = pv.product_id
+     WHERE DATE(s.created_at) = CURDATE()
+     ORDER BY s.created_at DESC, s.id DESC
+     LIMIT 10`
+  );
+
+  const activityFeed = [
+    ...orderLogs.map((row) => ({
+      type: 'order',
+      id: Number(row.id),
+      orderId: Number(row.orderId),
+      oldStatus: row.oldStatus,
+      newStatus: row.newStatus,
+      reason: row.reason,
+      changedByName: row.changedByName,
+      createdAt: row.createdAt,
+    })),
+    ...stockLogs.map((row) => ({
+      type: 'stock',
+      id: Number(row.id),
+      variantId: Number(row.variantId),
+      productName: row.productName,
+      size: row.size,
+      color: row.color,
+      oldStock: Number(row.oldStock),
+      newStock: Number(row.newStock),
+      reason: row.reason,
+      changedByName: row.changedByName,
+      createdAt: row.createdAt,
+    })),
+  ]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 10);
+
+  const [lowStockVariants] = await pool.execute(
+    `SELECT pv.id, pv.product_id AS productId, p.name AS productName,
+            pv.size, pv.color, pv.price, pv.stock
+     FROM product_variants pv
+     JOIN products p ON p.id = pv.product_id
+     WHERE pv.stock < 5
+     ORDER BY pv.stock, p.name, pv.id
+     LIMIT 10`
+  );
+
+  const [recentOrders] = await pool.execute(
+    `SELECT o.id, o.created_at, u.display_name AS customerName,
+            o.status, o.total_amount AS total,
+            (SELECT p.method FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1) AS paymentMethod,
+            (SELECT p.status FROM payments p WHERE p.order_id = o.id ORDER BY p.id DESC LIMIT 1) AS paymentStatus
+     FROM orders o
+     JOIN users u ON u.id = o.user_id
+     ORDER BY o.created_at DESC, o.id DESC
+     LIMIT 5`
+  );
+
+  res.json({
+    cards: {
+      ordersToday: Number(ordersTodayRow.ordersToday),
+      salesToday: Number(ordersTodayRow.salesToday),
+      needsAction: Number(needsActionRow.needsAction),
+      refundsPending: Number(refundsRow.refundsPending),
+      lowStockCount: Number(lowStockCountRow.lowStockCount),
+    },
+    activityFeed,
+    lowStockVariants: lowStockVariants.map((v) => ({
+      ...v,
+      id: Number(v.id),
+      productId: Number(v.productId),
+      price: Number(v.price),
+      stock: Number(v.stock),
+    })),
+    recentOrders: recentOrders.map((o) => ({
+      ...o,
+      id: Number(o.id),
+      total: Number(o.total),
+    })),
+  });
+}
+
+router.get('/dashboard', requireLogin, requireRole('admin'), getDashboard);
 router.get('/products', requireLogin, requireRole('admin'), getProducts);
 router.post('/products', requireLogin, requireRole('admin'), createProduct);
 router.patch('/products/:id', requireLogin, requireRole('admin'), updateProduct);
