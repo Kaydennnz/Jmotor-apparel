@@ -334,6 +334,20 @@ async function cancelOrder(req, res) {
     return res.status(404).json({ error: 'Order not found' });
   }
 
+  let reason = 'Cancelled by customer';
+  if (req.body && req.body.reason !== undefined && req.body.reason !== null) {
+    if (typeof req.body.reason !== 'string') {
+      return res.status(400).json({ error: 'Cancellation reason must be text' });
+    }
+    const trimmed = req.body.reason.trim();
+    if (trimmed.length > 500) {
+      return res.status(400).json({ error: 'Cancellation reason must be 500 characters or fewer' });
+    }
+    if (trimmed) {
+      reason = trimmed;
+    }
+  }
+
   const userId = req.session.userId;
   const connection = await pool.getConnection();
 
@@ -371,7 +385,7 @@ async function cancelOrder(req, res) {
     await connection.execute(
       `INSERT INTO order_status_logs (order_id, changed_by, old_status, new_status, reason)
        VALUES (?, ?, ?, ?, ?)`,
-      [orderId, userId, oldStatus, 'cancelled', 'Cancelled by customer']
+      [orderId, userId, oldStatus, 'cancelled', reason]
     );
     await connection.execute(
       `UPDATE payments SET status = ?

@@ -3,138 +3,226 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Admin | Motor Apparel Shop</title>
+    <title>Admin Panel | Jmotor Apparel</title>
     <link rel="stylesheet" href="/css/style.css">
-    <script src="/js/nav.js" defer></script>
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/order-manager.js" defer></script>
     <script src="/js/admin.js" defer></script>
   </head>
-  <body>
-    <header class="topbar">
-      <a class="brand" href="/">Jmotor <span>Apparel</span></a>
-      <nav id="account-links" class="account-links" aria-label="Account"></nav>
-    </header>
+  <body class="panel-body">
+    <div id="panel-backdrop" class="panel-backdrop" hidden></div>
 
-    <main class="admin-page">
-      <div class="order-page-heading">
-        <p class="eyebrow">Store management</p>
-        <h1>Admin</h1>
-      </div>
-      <p id="admin-message" class="page-message" role="status" aria-live="polite"></p>
-      <div id="admin-app" hidden>
-        <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-          <button id="tab-products" class="admin-tab is-active" type="button"
-                  role="tab" aria-selected="true" aria-controls="panel-products">Products</button>
-          <button id="tab-staff" class="admin-tab" type="button"
-                  role="tab" aria-selected="false" aria-controls="panel-staff">Staff</button>
-          <button id="tab-reports" class="admin-tab" type="button"
-                  role="tab" aria-selected="false" aria-controls="panel-reports">Reports</button>
+    <div class="panel-shell">
+      <aside id="panel-sidebar" class="panel-sidebar" aria-label="Admin navigation">
+        <div class="panel-brand">
+          <a href="/admin.html" class="brand">Jmotor <span>Apparel</span></a>
+          <p class="panel-brand-sub">Admin panel</p>
         </div>
 
-        <section id="panel-products" class="admin-panel" role="tabpanel"
-                 aria-labelledby="tab-products">
-          <div class="admin-panel-heading">
-            <h2>Products</h2>
-            <button id="add-product-button" class="add-button admin-action-button" type="button">
-              Add product
-            </button>
-          </div>
-          <div id="admin-products" class="admin-product-list"></div>
-        </section>
+        <nav class="panel-nav">
+          <button type="button" class="panel-nav-item is-active" data-section="dashboard" aria-current="page">
+            Dashboard
+          </button>
+          <button type="button" class="panel-nav-item" data-section="orders" aria-current="false">
+            Orders
+          </button>
+          <button type="button" class="panel-nav-item" data-section="products" aria-current="false">
+            Products &amp; Stock
+          </button>
+          <button type="button" class="panel-nav-item" data-section="staff" aria-current="false">
+            Staff
+          </button>
+          <button type="button" class="panel-nav-item" data-section="reports" aria-current="false">
+            Reports
+          </button>
+          <button type="button" class="panel-nav-item" data-section="settings" aria-current="false">
+            Settings
+          </button>
+        </nav>
 
-        <section id="panel-staff" class="admin-panel" role="tabpanel"
-                 aria-labelledby="tab-staff" hidden>
-          <section class="admin-card">
-            <h2>Staff accounts</h2>
-            <div id="admin-staff-list" class="admin-staff-list"></div>
-          </section>
-          <section class="admin-card">
-            <h2>Create staff account</h2>
-            <form id="staff-form" class="admin-form">
-              <div class="admin-form-grid">
-                <div>
-                  <label for="staff-name">Display name</label>
-                  <input id="staff-name" name="displayName" type="text" maxlength="100" required>
-                </div>
-                <div>
-                  <label for="staff-phone">Phone number</label>
-                  <input id="staff-phone" name="phone" type="tel" inputmode="numeric"
-                         pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX" required>
-                </div>
-                <div>
-                  <label for="staff-password">Password</label>
-                  <input id="staff-password" name="password" type="password"
-                         minlength="8" autocomplete="new-password" required>
-                </div>
+        <div class="panel-sidebar-footer">
+          <div class="panel-user">
+            <strong id="panel-user-name"></strong>
+            <span id="panel-user-role" class="panel-user-role"></span>
+          </div>
+          <button id="panel-logout" type="button" class="panel-logout-btn">Logout</button>
+        </div>
+      </aside>
+
+      <div class="panel-main-wrap">
+        <header class="panel-mobile-bar">
+          <button id="sidebar-toggle" type="button" class="panel-menu-btn"
+                  aria-controls="panel-sidebar" aria-expanded="false" aria-label="Open menu">
+            ☰ Menu
+          </button>
+          <span class="panel-mobile-title">Admin Panel</span>
+        </header>
+
+        <main class="panel-main">
+          <p id="admin-message" class="page-message" role="status" aria-live="polite"></p>
+
+          <div id="admin-app" hidden>
+            <section class="panel-section" data-section="dashboard" aria-labelledby="admin-dashboard-heading">
+              <div class="panel-section-header">
+                <h1 id="admin-dashboard-heading">Dashboard</h1>
               </div>
-              <button class="add-button admin-action-button" type="submit">Create staff</button>
-            </form>
-          </section>
-        </section>
+              <div id="admin-dashboard" class="dashboard-grid"></div>
+            </section>
 
-        <section id="panel-reports" class="admin-panel" role="tabpanel"
-                 aria-labelledby="tab-reports" hidden>
-          <div id="admin-reports"></div>
-        </section>
-      </div>
-    </main>
+            <section class="panel-section" data-section="orders" aria-labelledby="admin-orders-heading" hidden>
+              <div class="panel-section-header">
+                <h1 id="admin-orders-heading">Orders</h1>
+              </div>
+              <div id="admin-orders-root"></div>
+            </section>
 
-    <dialog id="product-dialog" class="admin-dialog">
-      <form id="product-form" class="admin-form">
-        <div class="admin-dialog-heading">
-          <h2 id="product-dialog-title">Add product</h2>
-          <button class="admin-dialog-close" type="button" data-close-dialog aria-label="Close">×</button>
-        </div>
-        <label for="product-name">Name</label>
-        <input id="product-name" name="name" type="text" maxlength="150" required>
-        <label for="product-description">Description</label>
-        <textarea id="product-description" name="description" rows="3"></textarea>
-        <label for="product-category">Category</label>
-        <select id="product-category" name="categoryId" required></select>
-        <div id="active-field" class="admin-active-field" hidden>
-          <input id="product-active" name="active" type="checkbox">
-          <label for="product-active">Active</label>
-        </div>
-        <div id="new-variants-field">
-          <div class="admin-panel-heading">
-            <h3>Variants</h3>
-            <button id="add-variant-row" class="secondary-button admin-inline-button" type="button">
-              Add variant row
-            </button>
+            <section class="panel-section" data-section="products" aria-labelledby="admin-products-heading" hidden>
+              <div class="panel-section-header">
+                <h1 id="admin-products-heading">Products &amp; Stock</h1>
+                <button id="add-product-button" class="add-button admin-action-button" type="button">
+                  Add product
+                </button>
+              </div>
+              <div id="admin-products" class="admin-product-list"></div>
+            </section>
+
+            <section class="panel-section" data-section="staff" aria-labelledby="admin-staff-heading" hidden>
+              <div class="panel-section-header">
+                <h1 id="admin-staff-heading">Staff</h1>
+              </div>
+
+              <section class="admin-card">
+                <h2>Staff accounts</h2>
+                <div id="admin-staff-list" class="admin-staff-list"></div>
+              </section>
+
+              <section class="admin-card">
+                <h2>Create staff account</h2>
+                <form id="staff-form" class="admin-form" novalidate>
+                  <div class="admin-form-grid">
+                    <div class="ui-field">
+                      <label for="staff-name">Display name</label>
+                      <input id="staff-name" name="displayName" type="text" maxlength="100" required>
+                      <p class="field-error" data-error-for="displayName"></p>
+                    </div>
+                    <div class="ui-field">
+                      <label for="staff-phone">Phone number</label>
+                      <input id="staff-phone" name="phone" type="tel" inputmode="numeric"
+                             pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX" required>
+                      <p class="field-error" data-error-for="phone"></p>
+                    </div>
+                    <div class="ui-field">
+                      <label for="staff-password">Password</label>
+                      <input id="staff-password" name="password" type="password"
+                             minlength="8" autocomplete="new-password" required>
+                      <p class="field-error" data-error-for="password"></p>
+                    </div>
+                  </div>
+                  <p class="field-error" data-error-for="form"></p>
+                  <button class="add-button admin-action-button" type="submit">Create staff</button>
+                </form>
+              </section>
+            </section>
+
+            <section class="panel-section" data-section="reports" aria-labelledby="admin-reports-heading" hidden>
+              <div class="panel-section-header">
+                <h1 id="admin-reports-heading">Reports</h1>
+              </div>
+              <div id="admin-reports"></div>
+            </section>
+
+            <section class="panel-section" data-section="settings" aria-labelledby="admin-settings-heading" hidden>
+              <div class="panel-section-header">
+                <h1 id="admin-settings-heading">Settings</h1>
+              </div>
+              <div id="admin-settings-root" class="panel-card">
+                <p class="admin-muted">Shop settings will be configured in Phase 3.</p>
+              </div>
+            </section>
           </div>
-          <div id="new-variant-rows" class="admin-variant-rows"></div>
+        </main>
+      </div>
+    </div>
+
+    <dialog id="product-dialog" class="ui-dialog">
+      <form id="product-form" class="admin-form" novalidate>
+        <div class="ui-dialog-header">
+          <h2 id="product-dialog-title" class="ui-dialog-title">Add product</h2>
+          <button class="ui-dialog-close" type="button" data-close-dialog aria-label="Close">×</button>
         </div>
-        <p class="admin-form-error" aria-live="polite"></p>
-        <div class="admin-dialog-actions">
-          <button class="secondary-button admin-inline-button" type="button" data-close-dialog>Close</button>
-          <button class="add-button admin-inline-button" type="submit">Save</button>
+        <div class="ui-dialog-body">
+          <div class="ui-field">
+            <label for="product-name">Name</label>
+            <input id="product-name" name="name" type="text" maxlength="150" required>
+            <p class="field-error" data-error-for="name"></p>
+          </div>
+          <div class="ui-field">
+            <label for="product-description">Description</label>
+            <textarea id="product-description" name="description" rows="3"></textarea>
+            <p class="field-error" data-error-for="description"></p>
+          </div>
+          <div class="ui-field">
+            <label for="product-category">Category</label>
+            <select id="product-category" name="categoryId" required></select>
+            <p class="field-error" data-error-for="categoryId"></p>
+          </div>
+          <div id="active-field" class="admin-active-field" hidden>
+            <input id="product-active" name="active" type="checkbox">
+            <label for="product-active">Active</label>
+          </div>
+          <div id="new-variants-field">
+            <div class="admin-panel-heading">
+              <h3>Variants</h3>
+              <button id="add-variant-row" class="secondary-button admin-inline-button" type="button">
+                Add variant row
+              </button>
+            </div>
+            <div id="new-variant-rows" class="admin-variant-rows"></div>
+            <p class="field-error" data-error-for="variants"></p>
+          </div>
+          <p class="field-error admin-form-error" data-error-for="form" aria-live="polite"></p>
+        </div>
+        <div class="ui-dialog-footer">
+          <button class="secondary-button ui-btn" type="button" data-close-dialog>Close</button>
+          <button class="add-button ui-btn" type="submit">Save</button>
         </div>
       </form>
     </dialog>
 
-    <dialog id="variant-dialog" class="admin-dialog">
-      <form id="variant-form" class="admin-form">
-        <div class="admin-dialog-heading">
-          <h2 id="variant-dialog-title">Add variant</h2>
-          <button class="admin-dialog-close" type="button" data-close-dialog aria-label="Close">×</button>
+    <dialog id="variant-dialog" class="ui-dialog">
+      <form id="variant-form" class="admin-form" novalidate>
+        <div class="ui-dialog-header">
+          <h2 id="variant-dialog-title" class="ui-dialog-title">Add variant</h2>
+          <button class="ui-dialog-close" type="button" data-close-dialog aria-label="Close">×</button>
         </div>
-        <label for="variant-size">Size</label>
-        <input id="variant-size" name="size" type="text" maxlength="30">
-        <label for="variant-color">Color</label>
-        <input id="variant-color" name="color" type="text" maxlength="50">
-        <div class="admin-form-grid">
-          <div>
-            <label for="variant-price">Price (whole number)</label>
-            <input id="variant-price" name="price" type="number" min="1" step="1" required>
+        <div class="ui-dialog-body">
+          <div class="ui-field">
+            <label for="variant-size">Size</label>
+            <input id="variant-size" name="size" type="text" maxlength="30">
+            <p class="field-error" data-error-for="size"></p>
           </div>
-          <div>
-            <label for="variant-stock">Stock</label>
-            <input id="variant-stock" name="stock" type="number" min="0" step="1" required>
+          <div class="ui-field">
+            <label for="variant-color">Color</label>
+            <input id="variant-color" name="color" type="text" maxlength="50">
+            <p class="field-error" data-error-for="color"></p>
           </div>
+          <div class="admin-form-grid">
+            <div class="ui-field">
+              <label for="variant-price">Price (whole number)</label>
+              <input id="variant-price" name="price" type="number" min="1" step="1" required>
+              <p class="field-error" data-error-for="price"></p>
+            </div>
+            <div class="ui-field">
+              <label for="variant-stock">Stock</label>
+              <input id="variant-stock" name="stock" type="number" min="0" step="1" required>
+              <p class="field-error" data-error-for="stock"></p>
+            </div>
+          </div>
+          <p class="field-error admin-form-error" data-error-for="form" aria-live="polite"></p>
         </div>
-        <p class="admin-form-error" aria-live="polite"></p>
-        <div class="admin-dialog-actions">
-          <button class="secondary-button admin-inline-button" type="button" data-close-dialog>Close</button>
-          <button class="add-button admin-inline-button" type="submit">Save</button>
+        <div class="ui-dialog-footer">
+          <button class="secondary-button ui-btn" type="button" data-close-dialog>Close</button>
+          <button class="add-button ui-btn" type="submit">Save</button>
         </div>
       </form>
     </dialog>

@@ -11,6 +11,14 @@ const allowedStatuses = new Set([
   'delivered',
   'cancelled',
 ]);
+const allowedPaymentStatuses = new Set([
+  'unpaid',
+  'paid',
+  'rejected',
+  'refund_pending',
+  'refunded',
+]);
+const allowedRanges = new Set(['all', 'today', '7d']);
 const statusTransitions = new Map([
   ['pending', 'confirmed'],
   ['confirmed', 'packed'],
@@ -27,15 +35,85 @@ function httpError(status, message) {
   return error;
 }
 
-// Return order summaries, optionally filtered by a valid status.
+// Parse a positive integer query param with a fallback and optional max.
+function parsePositiveInt(value, fallback, max) {
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+  if (!/^[1-9]\d*$/.test(String(value))) {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < 1) {
+    return null;
+  }
+  return max ? Math.min(num, max) : num;
+}
+
+// Return paginated order summaries with optional status, payment, search, and date range filters.
 async function getOrders(req, res) {
-  const status = req.query.status;
-  if (status !== undefined && !allowedStatuses.has(status)) {
+  const { status, payment, q, range } = req.query;
+  if (status !== undefined && status !== '' && !allowedStatuses.has(status)) {
     return res.status(400).json({ error: 'Invalid order status' });
   }
+  if (payment !== undefined && payment !== '' && !allowedPaymentStatuses.has(payment)) {
+    return res.status(400).json({ error: 'Invalid payment status' });
+  }
+  if (range !== undefined && range !== '' && !allowedRanges.has(range)) {
+    return res.status(400).json({ error: 'Invalid date range' });
+  }
 
-  const statusFilter = status === undefined ? '' : 'WHERE o.status = ?';
-  const params = status === undefined ? [] : [status];
+  const page = parsePositiveInt(req.query.page, 1);
+  const limit = parsePositiveInt(req.query.limit, 10, 50);
+  if (page === null || limit === null) {
+    return res.status(400).json({ error: 'Invalid pagination parameters' });
+  }
+
+  const conditions = [];
+  const params = [];
+
+  if (status) {
+    conditions.push('o.status = ?');
+    params.push(status);
+  }
+  if (payment) {
+    conditions.push(
+      `(SELECT p.status FROM payments p
+        WHERE p.order_id = o.id
+        ORDER BY p.id DESC LIMIT 1) = ?`
+    );
+    params.push(payment);
+  }
+  if (range === 'today') {
+    conditions.push('DATE(o.created_at) = CURDATE()');
+  } else if (range === '7d') {
+    conditions.push('o.created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)');
+  }
+  if (typeof q === 'string' && q.trim()) {
+    const trimmed = q.trim();
+    const numericId = trimmed.replace(/^#/, '');
+    if (/^[1-9]\d*$/.test(numericId)) {
+      conditions.push('(o.id = ? OR u.display_name LIKE ? OR o.recipient_name LIKE ?)');
+      params.push(Number(numericId), `%${trimmed}%`, `%${trimmed}%`);
+    } else {
+      conditions.push('(u.display_name LIKE ? OR o.recipient_name LIKE ?)');
+      params.push(`%${trimmed}%`, `%${trimmed}%`);
+    }
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [countRows] = await pool.execute(
+    `SELECT COUNT(*) AS total
+     FROM orders o
+     JOIN users u ON u.id = o.user_id
+     ${whereClause}`,
+    params
+  );
+  const total = Number(countRows[0].total);
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, pages);
+  const offset = (safePage - 1) * limit;
+
   const [orders] = await pool.execute(
     `SELECT o.id, o.created_at, u.display_name AS customerName,
             o.recipient_name AS recipientName, o.status,
@@ -48,16 +126,22 @@ async function getOrders(req, res) {
              ORDER BY p.id DESC LIMIT 1) AS paymentStatus
      FROM orders o
      JOIN users u ON u.id = o.user_id
-     ${statusFilter}
-     ORDER BY o.created_at DESC, o.id DESC`,
+     ${whereClause}
+     ORDER BY o.created_at DESC, o.id DESC
+     LIMIT ${limit} OFFSET ${offset}`,
     params
   );
 
-  res.json(orders.map((order) => ({
-    ...order,
-    id: Number(order.id),
-    total: Number(order.total),
-  })));
+  res.json({
+    items: orders.map((order) => ({
+      ...order,
+      id: Number(order.id),
+      total: Number(order.total),
+    })),
+    total,
+    page: safePage,
+    pages,
+  });
 }
 
 // Return order items, payments, and status history without account secrets.
@@ -322,6 +406,41 @@ async function cancelOrder(req, res) {
   }
 }
 
+// Return products and their variants for the staff stock picker.
+async function getStaffProducts(req, res) {
+  const [products] = await pool.execute(
+    `SELECT id, name, is_active AS active
+     FROM products
+     ORDER BY name, id`
+  );
+  const [variants] = await pool.execute(
+    `SELECT id, product_id AS productId, size, color, price, stock
+     FROM product_variants
+     ORDER BY product_id, id`
+  );
+  const byProduct = new Map();
+  variants.forEach((v) => {
+    const pid = String(v.productId);
+    if (!byProduct.has(pid)) {
+      byProduct.set(pid, []);
+    }
+    byProduct.get(pid).push({
+      id: Number(v.id),
+      size: v.size,
+      color: v.color,
+      price: Number(v.price),
+      stock: Number(v.stock),
+    });
+  });
+
+  res.json(products.map((p) => ({
+    id: Number(p.id),
+    name: p.name,
+    active: Boolean(p.active),
+    variants: byProduct.get(String(p.id)) || [],
+  })));
+}
+
 // Set inventory without allowing price changes.
 async function updateVariantStock(req, res) {
   const variantId = req.params.id;
@@ -335,9 +454,15 @@ async function updateVariantStock(req, res) {
   if (!Number.isInteger(body.stock) || body.stock < 0) {
     return res.status(400).json({ error: 'Stock must be a non-negative integer' });
   }
+  if (typeof body.reason !== 'string' || !body.reason.trim()) {
+    return res.status(400).json({ error: 'A stock change reason is required' });
+  }
+  if (body.reason.trim().length > 255) {
+    return res.status(400).json({ error: 'Reason must be 255 characters or fewer' });
+  }
 
   const [variants] = await pool.execute(
-    'SELECT id FROM product_variants WHERE id = ? LIMIT 1',
+    'SELECT id, stock FROM product_variants WHERE id = ? LIMIT 1',
     [variantId]
   );
   if (variants.length === 0) {
@@ -351,6 +476,7 @@ async function updateVariantStock(req, res) {
   res.json({ message: 'Stock updated', stock: body.stock });
 }
 
+router.get('/products', getStaffProducts);
 router.get('/orders', getOrders);
 router.get('/orders/:id', getOrder);
 router.post('/orders/:id/status', updateOrderStatus);

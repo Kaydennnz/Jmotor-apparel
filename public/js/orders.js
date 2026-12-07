@@ -179,25 +179,37 @@ function createOrderDetailItem(item) {
 
 // Cancel a pending or confirmed order after asking for confirmation.
 async function cancelOrder(orderId, button) {
-  if (!window.confirm(`Cancel order #${orderId}?`)) {
+  ordersMessage.textContent = '';
+  const { confirmed, reason } = await confirmDialog({
+    title: `Cancel order #${orderId}`,
+    message: 'Are you sure you want to cancel this order? This cannot be undone.',
+    confirmText: 'Cancel order',
+    danger: true,
+    reasonLabel: 'Cancellation reason',
+    reasonRequired: true,
+    onConfirm: async (enteredReason) => {
+      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: enteredReason }),
+      });
+      const result = await response.json();
+
+      if (redirectIfUnauthorized(response)) {
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(result.error || result.message || 'Could not cancel this order.');
+      }
+    },
+  });
+
+  if (!confirmed) {
     return;
   }
 
   button.disabled = true;
-  ordersMessage.textContent = '';
   try {
-    const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
-      method: 'POST',
-    });
-    const result = await response.json();
-
-    if (redirectIfUnauthorized(response)) {
-      return;
-    }
-    if (!response.ok) {
-      throw new Error(result.error || result.message || 'Could not cancel this order.');
-    }
-
     await loadOrders();
     await showOrder(orderId);
   } catch (error) {

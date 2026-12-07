@@ -1,5 +1,6 @@
 const adminMessage = document.getElementById('admin-message');
 const adminApp = document.getElementById('admin-app');
+const adminDashboard = document.getElementById('admin-dashboard');
 const adminProducts = document.getElementById('admin-products');
 const adminStaffList = document.getElementById('admin-staff-list');
 const adminReports = document.getElementById('admin-reports');
@@ -7,41 +8,48 @@ const productDialog = document.getElementById('product-dialog');
 const productForm = document.getElementById('product-form');
 const variantDialog = document.getElementById('variant-dialog');
 const variantForm = document.getElementById('variant-form');
+const staffForm = document.getElementById('staff-form');
 
 let categories = [];
 let editingProductId = null;
 let editingVariantId = null;
+let editingVariantOriginal = null;
 let variantProductId = null;
+let orderManager = null;
 
 function setMessage(message) {
   adminMessage.textContent = message;
 }
 
-function formatPrice(amount) {
-  return `₱${Number(amount).toLocaleString('en-PH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+function clearFormErrors(form) {
+  form.querySelectorAll('.field-error').forEach((el) => {
+    el.textContent = '';
+  });
 }
 
-async function requestJson(url, options) {
-  const response = await fetch(url, options);
-  const result = await response.json();
-  if (!response.ok) {
-    if (response.status === 401) {
-      window.location.assign('/login.html');
-    }
-    throw new Error(result.error || result.message || 'The request could not be completed.');
+function setFieldError(form, field, message) {
+  const el = form.querySelector(`[data-error-for="${field}"]`);
+  if (el) {
+    el.textContent = message;
   }
-  return result;
 }
 
-function jsonOptions(method, body) {
-  return {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  };
+function createTextElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) {
+    element.className = className;
+  }
+  element.textContent = text;
+  return element;
+}
+
+function createButton(label, action, className = 'admin-small-button') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = label;
+  button.addEventListener('click', action);
+  return button;
 }
 
 async function initializeAdminPage() {
@@ -60,13 +68,65 @@ async function initializeAdminPage() {
       return;
     }
 
+    initPanelShell({
+      user,
+      onSectionChange: (section) => loadSection(section),
+    });
+
     adminApp.hidden = false;
     categories = await requestJson('/api/categories');
     populateCategoryOptions();
-    await loadProducts();
+    orderManager = initOrderManager(document.getElementById('admin-orders-root'), {
+      onOrderUpdated: () => loadDashboard(),
+    });
+    await loadDashboard();
   } catch (error) {
     setMessage(error.message);
   }
+}
+
+async function loadSection(section) {
+  setMessage(`Loading ${section}...`);
+  try {
+    if (section === 'dashboard') {
+      await loadDashboard();
+    } else if (section === 'orders' && orderManager) {
+      await orderManager.reload();
+    } else if (section === 'products') {
+      await loadProducts();
+    } else if (section === 'staff') {
+      await loadStaff();
+    } else if (section === 'reports') {
+      await loadReports();
+    }
+    setMessage('');
+  } catch (error) {
+    setMessage(error.message);
+  }
+}
+
+async function loadDashboard() {
+  const report = await requestJson('/api/admin/reports');
+  adminDashboard.replaceChildren();
+
+  const totalOrders = report.orderCounts.reduce((sum, entry) => sum + entry.count, 0);
+  const pendingCount = (report.orderCounts.find((e) => e.status === 'pending') || { count: 0 }).count;
+
+  const cards = [
+    ['Total sales (delivered)', formatPrice(report.totalSales)],
+    ['Total orders', String(totalOrders)],
+    ['Pending orders', String(pendingCount)],
+    ['Low-stock variants (< 5)', String(report.lowStockVariants.length)],
+  ];
+
+  cards.forEach(([label, value]) => {
+    const card = createEl('article', 'admin-card dashboard-stat-card');
+    card.append(
+      createTextElement('p', 'dashboard-stat-label', label),
+      createTextElement('p', 'dashboard-stat-value', value)
+    );
+    adminDashboard.append(card);
+  });
 }
 
 function populateCategoryOptions() {
@@ -89,15 +149,6 @@ function populateCategoryOptions() {
 async function loadProducts() {
   const products = await requestJson('/api/admin/products');
   renderProducts(products);
-}
-
-function createTextElement(tag, className, text) {
-  const element = document.createElement(tag);
-  if (className) {
-    element.className = className;
-  }
-  element.textContent = text;
-  return element;
 }
 
 function renderProducts(products) {
@@ -154,15 +205,6 @@ function createProductCard(product) {
   return card;
 }
 
-function createButton(label, action, className = 'admin-small-button') {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = className;
-  button.textContent = label;
-  button.addEventListener('click', action);
-  return button;
-}
-
 function openProductDialog(product = null) {
   editingProductId = product ? product.id : null;
   document.getElementById('product-dialog-title').textContent = product ? 'Edit product' : 'Add product';
@@ -173,7 +215,7 @@ function openProductDialog(product = null) {
   document.getElementById('product-active').checked = product ? product.active : true;
   document.getElementById('new-variants-field').hidden = Boolean(product);
   document.getElementById('new-variant-rows').replaceChildren();
-  clearFormError(productForm);
+  clearFormErrors(productForm);
   if (!product) {
     addVariantRow();
   }
@@ -217,7 +259,10 @@ function addVariantRow(variant = {}) {
     row.append(wrapper);
   });
 
-  const remove = createButton('Remove row', () => row.remove(), 'admin-remove-button');
+  const remove = createButton('Remove row', () => {
+    row.remove();
+    updateVariantRowRemoveButtons();
+  }, 'admin-remove-button');
   remove.hidden = document.querySelectorAll('.admin-variant-row').length === 0;
   row.append(remove);
   document.getElementById('new-variant-rows').append(row);
@@ -235,8 +280,8 @@ function readVariantRow(row) {
   const price = row.querySelector('[name="price"]').valueAsNumber;
   const stock = row.querySelector('[name="stock"]').valueAsNumber;
   return {
-    size: row.querySelector('[name="size"]').value || null,
-    color: row.querySelector('[name="color"]').value || null,
+    size: row.querySelector('[name="size"]').value.trim() || null,
+    color: row.querySelector('[name="color"]').value.trim() || null,
     price,
     stock,
   };
@@ -255,23 +300,24 @@ function validateVariants(variants) {
   return '';
 }
 
-function clearFormError(form) {
-  form.querySelector('.admin-form-error').textContent = '';
-}
-
-function setFormError(form, message) {
-  form.querySelector('.admin-form-error').textContent = message;
-}
-
 async function saveProduct(event) {
   event.preventDefault();
-  clearFormError(productForm);
+  clearFormErrors(productForm);
   const name = productForm.elements.name.value.trim();
   const description = productForm.elements.description.value;
   const categoryId = Number(productForm.elements.categoryId.value);
-  if (!name || !Number.isInteger(categoryId) || categoryId < 1) {
-    setFormError(productForm, 'Enter a product name and choose a category.');
-    return;
+  let valid = true;
+
+  if (!name) {
+    setFieldError(productForm, 'name', 'Product name is required.');
+    valid = false;
+  } else if (name.length > 150) {
+    setFieldError(productForm, 'name', 'Name must be 150 characters or fewer.');
+    valid = false;
+  }
+  if (!Number.isInteger(categoryId) || categoryId < 1) {
+    setFieldError(productForm, 'categoryId', 'Choose a category.');
+    valid = false;
   }
 
   const body = { name, description, categoryId };
@@ -284,9 +330,13 @@ async function saveProduct(event) {
     );
     const validationError = validateVariants(body.variants);
     if (validationError) {
-      setFormError(productForm, validationError);
-      return;
+      setFieldError(productForm, 'variants', validationError);
+      valid = false;
     }
+  }
+
+  if (!valid) {
+    return;
   }
 
   const submitButton = productForm.querySelector('button[type="submit"]');
@@ -303,7 +353,7 @@ async function saveProduct(event) {
     productDialog.close();
     await refreshProducts();
   } catch (error) {
-    setFormError(productForm, error.message);
+    setFieldError(productForm, 'form', error.message);
   } finally {
     submitButton.disabled = false;
   }
@@ -322,28 +372,72 @@ async function refreshProducts() {
 function openVariantDialog(productId, variant = null) {
   variantProductId = productId;
   editingVariantId = variant ? variant.id : null;
+  editingVariantOriginal = variant ? { price: Number(variant.price), stock: Number(variant.stock) } : null;
   document.getElementById('variant-dialog-title').textContent = variant ? 'Edit variant' : 'Add variant';
   variantForm.elements.size.value = variant ? variant.size || '' : '';
   variantForm.elements.color.value = variant ? variant.color || '' : '';
   variantForm.elements.price.value = variant ? String(variant.price) : '';
   variantForm.elements.stock.value = variant ? String(variant.stock) : '';
-  clearFormError(variantForm);
+  clearFormErrors(variantForm);
   variantDialog.showModal();
 }
 
 async function saveVariant(event) {
   event.preventDefault();
-  clearFormError(variantForm);
-  const variant = {
-    size: variantForm.elements.size.value || null,
-    color: variantForm.elements.color.value || null,
-    price: variantForm.elements.price.valueAsNumber,
-    stock: variantForm.elements.stock.valueAsNumber,
-  };
-  const validationError = validateVariants([variant]);
-  if (validationError) {
-    setFormError(variantForm, validationError);
+  clearFormErrors(variantForm);
+
+  const size = variantForm.elements.size.value.trim() || null;
+  const color = variantForm.elements.color.value.trim() || null;
+  const price = variantForm.elements.price.valueAsNumber;
+  const stock = variantForm.elements.stock.valueAsNumber;
+  let valid = true;
+
+  if (size && size.length > 30) {
+    setFieldError(variantForm, 'size', 'Size must be 30 characters or fewer.');
+    valid = false;
+  }
+  if (color && color.length > 50) {
+    setFieldError(variantForm, 'color', 'Color must be 50 characters or fewer.');
+    valid = false;
+  }
+  if (!Number.isInteger(price) || price <= 0) {
+    setFieldError(variantForm, 'price', 'Price must be a positive whole number.');
+    valid = false;
+  }
+  if (!Number.isInteger(stock) || stock < 0) {
+    setFieldError(variantForm, 'stock', 'Stock must be a non-negative whole number.');
+    valid = false;
+  }
+  if (!valid) {
     return;
+  }
+
+  const variant = { size, color, price, stock };
+
+  if (editingVariantId !== null && editingVariantOriginal) {
+    const changes = [];
+    if (variant.price !== editingVariantOriginal.price) {
+      changes.push(`Price: ${formatPrice(editingVariantOriginal.price)} → ${formatPrice(variant.price)}`);
+    }
+    if (variant.stock !== editingVariantOriginal.stock) {
+      changes.push(`Stock: ${editingVariantOriginal.stock} → ${variant.stock}`);
+    }
+    if (changes.length > 0) {
+      variantDialog.close();
+      const { confirmed } = await confirmDialog({
+        title: 'Confirm variant changes',
+        message: changes.join(' · '),
+        confirmText: 'Save changes',
+        onConfirm: () => requestJson(
+          `/api/admin/variants/${encodeURIComponent(editingVariantId)}`,
+          jsonOptions('PATCH', variant)
+        ),
+      });
+      if (confirmed) {
+        await refreshProducts();
+      }
+      return;
+    }
   }
 
   const submitButton = variantForm.querySelector('button[type="submit"]');
@@ -363,7 +457,7 @@ async function saveVariant(event) {
     variantDialog.close();
     await refreshProducts();
   } catch (error) {
-    setFormError(variantForm, error.message);
+    setFieldError(variantForm, 'form', error.message);
   } finally {
     submitButton.disabled = false;
   }
@@ -393,21 +487,45 @@ async function loadStaff() {
 
 async function createStaff(event) {
   event.preventDefault();
+  clearFormErrors(staffForm);
+  setMessage('');
+
+  const displayName = staffForm.elements.displayName.value.trim();
+  const phone = staffForm.elements.phone.value.trim();
+  const password = staffForm.elements.password.value;
+  let valid = true;
+
+  if (!displayName) {
+    setFieldError(staffForm, 'displayName', 'Display name is required.');
+    valid = false;
+  } else if (displayName.length > 100) {
+    setFieldError(staffForm, 'displayName', 'Display name must be 100 characters or fewer.');
+    valid = false;
+  }
+  if (!/^09\d{9}$/.test(phone)) {
+    setFieldError(staffForm, 'phone', 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).');
+    valid = false;
+  }
+  if (password.length < 8) {
+    setFieldError(staffForm, 'password', 'Password must be at least 8 characters.');
+    valid = false;
+  }
+  if (!valid) {
+    return;
+  }
+
   const submitButton = staffForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
-  setMessage('');
   try {
-    const body = {
-      phone: staffForm.elements.phone.value.trim(),
-      password: staffForm.elements.password.value,
-      displayName: staffForm.elements.displayName.value.trim(),
-    };
-    const result = await requestJson('/api/admin/staff', jsonOptions('POST', body));
+    const result = await requestJson(
+      '/api/admin/staff',
+      jsonOptions('POST', { phone, password, displayName })
+    );
     staffForm.reset();
     await loadStaff();
     setMessage(result.message || 'Staff account created.');
   } catch (error) {
-    setMessage(error.message);
+    setFieldError(staffForm, 'form', error.message);
   } finally {
     submitButton.disabled = false;
   }
@@ -460,40 +578,6 @@ async function loadReports() {
   adminReports.append(salesCard, grid);
 }
 
-async function loadTab(tabName) {
-  setMessage(`Loading ${tabName}...`);
-  try {
-    if (tabName === 'Products') {
-      await loadProducts();
-    } else if (tabName === 'Staff') {
-      await loadStaff();
-    } else {
-      await loadReports();
-    }
-    setMessage('');
-  } catch (error) {
-    setMessage(error.message);
-  }
-}
-
-function selectTab(tabName) {
-  ['Products', 'Staff', 'Reports'].forEach((name) => {
-    const key = name.toLowerCase();
-    const selected = name === tabName;
-    document.getElementById(`tab-${key}`).classList.toggle('is-active', selected);
-    document.getElementById(`tab-${key}`).setAttribute('aria-selected', String(selected));
-    document.getElementById(`panel-${key}`).hidden = !selected;
-  });
-  loadTab(tabName);
-}
-
-const staffForm = document.getElementById('staff-form');
-
-document.querySelectorAll('.admin-tab').forEach((button) => {
-  button.addEventListener('click', () => {
-    selectTab(button.textContent);
-  });
-});
 document.getElementById('add-product-button').addEventListener('click', () => openProductDialog());
 document.getElementById('add-variant-row').addEventListener('click', () => addVariantRow());
 document.querySelectorAll('[data-close-dialog]').forEach((button) => {
