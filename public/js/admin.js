@@ -8,8 +8,13 @@ const productDialog = document.getElementById('product-dialog');
 const productForm = document.getElementById('product-form');
 const variantDialog = document.getElementById('variant-dialog');
 const variantForm = document.getElementById('variant-form');
+const staffDialog = document.getElementById('staff-dialog');
 const staffForm = document.getElementById('staff-form');
 const settingsForm = document.getElementById('settings-form');
+const productSearchInput = document.getElementById('product-search');
+const productCategoryFilter = document.getElementById('product-category-filter');
+const productsPaginationEl = document.getElementById('admin-products-pagination');
+const reportsRangeSelect = document.getElementById('reports-range');
 
 let categories = [];
 let editingProductId = null;
@@ -18,6 +23,10 @@ let editingVariantOriginal = null;
 let variantProductId = null;
 let orderManager = null;
 let panelShell = null;
+let productsPage = 1;
+let reportsLowStockPage = 1;
+let productSearchTimer = null;
+const expandedProductIds = new Set();
 
 function setMessage(message) {
   adminMessage.textContent = message;
@@ -269,71 +278,166 @@ function populateCategoryOptions() {
   placeholder.disabled = true;
   placeholder.selected = true;
   select.append(placeholder);
+
+  productCategoryFilter.replaceChildren();
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'All categories';
+  productCategoryFilter.append(allOpt);
+
   categories.forEach((category) => {
     const option = document.createElement('option');
     option.value = String(category.id);
     option.textContent = category.name;
     select.append(option);
+
+    const filterOpt = document.createElement('option');
+    filterOpt.value = String(category.id);
+    filterOpt.textContent = category.name;
+    productCategoryFilter.append(filterOpt);
   });
 }
 
 async function loadProducts() {
-  const products = await requestJson('/api/admin/products');
-  renderProducts(products);
+  const params = new URLSearchParams({
+    page: String(productsPage),
+    limit: '10',
+  });
+  if (productCategoryFilter.value) {
+    params.set('category', productCategoryFilter.value);
+  }
+  if (productSearchInput.value.trim()) {
+    params.set('q', productSearchInput.value.trim());
+  }
+
+  const data = await requestJson(`/api/admin/products?${params.toString()}`);
+  productsPage = data.page;
+  renderProducts(data.items);
+  renderPagination(productsPaginationEl, data, (nextPage) => {
+    productsPage = nextPage;
+    loadProducts();
+  });
 }
 
 function renderProducts(products) {
   adminProducts.replaceChildren();
   if (products.length === 0) {
-    adminProducts.append(createTextElement('p', 'admin-empty', 'No products found.'));
+    adminProducts.append(createTextElement('p', 'panel-empty', 'No products match the current filters.'));
     return;
   }
-  products.forEach((product) => adminProducts.append(createProductCard(product)));
+
+  const table = createEl('table', 'panel-table');
+  const thead = document.createElement('thead');
+  const hRow = document.createElement('tr');
+  ['Product', 'Category', 'Status', 'Variants', 'Actions'].forEach((col) => {
+    const th = createEl('th', '', col);
+    th.scope = 'col';
+    hRow.append(th);
+  });
+  thead.append(hRow);
+
+  const tbody = document.createElement('tbody');
+  products.forEach((product) => {
+    const isExpanded = expandedProductIds.has(product.id);
+    const row = document.createElement('tr');
+
+    const nameCell = document.createElement('td');
+    nameCell.append(createTextElement('strong', '', product.name));
+    if (product.description) {
+      nameCell.append(createTextElement('p', 'admin-muted', product.description));
+    }
+
+    const catCell = createTextElement('td', '', product.category.name);
+
+    const statusCell = document.createElement('td');
+    statusCell.append(createTextElement(
+      'span',
+      `status-badge ${product.active ? 'status-paid' : 'status-cancelled'}`,
+      product.active ? 'Active' : 'Inactive'
+    ));
+
+    const varCountCell = document.createElement('td');
+    const toggleBtn = createButton(
+      `${isExpanded ? 'Hide' : 'Show'} (${product.variants.length})`,
+      () => {
+        if (expandedProductIds.has(product.id)) {
+          expandedProductIds.delete(product.id);
+        } else {
+          expandedProductIds.add(product.id);
+        }
+        renderProducts(products);
+      },
+      'secondary-button admin-small-button'
+    );
+    varCountCell.append(toggleBtn);
+
+    const actionsCell = document.createElement('td');
+    const actionsWrap = createEl('div', 'table-actions');
+    actionsWrap.append(
+      createButton('Edit', () => openProductDialog(product)),
+      createButton('Add variant', () => openVariantDialog(product.id))
+    );
+    actionsCell.append(actionsWrap);
+
+    row.append(nameCell, catCell, statusCell, varCountCell, actionsCell);
+    tbody.append(row);
+
+    if (isExpanded) {
+      const detailRow = createEl('tr', 'variant-expand-row');
+      const detailCell = document.createElement('td');
+      detailCell.colSpan = 5;
+
+      if (product.variants.length === 0) {
+        detailCell.append(createTextElement('p', 'admin-muted', 'No variants yet.'));
+      } else {
+        const list = createEl('div', 'admin-variant-list');
+        product.variants.forEach((variant) => {
+          const vRow = createEl('div', 'admin-variant-item');
+          const desc = createTextElement(
+            'p',
+            '',
+            `#${variant.id} · ${variant.size || 'Default size'} · ${variant.color || 'Default color'} · ${formatPrice(variant.price)} · Stock: ${variant.stock} · ${variant.active ? 'Active' : 'Inactive'}`
+          );
+          const vActions = createEl('div', 'table-actions');
+          vActions.append(
+            createButton('Edit', () => openVariantDialog(product.id, variant)),
+            createButton(
+              variant.active ? 'Deactivate' : 'Reactivate',
+              () => toggleVariantActive(variant),
+              variant.active ? 'danger-button admin-small-button' : 'admin-small-button'
+            )
+          );
+          vRow.append(desc, vActions);
+          list.append(vRow);
+        });
+        detailCell.append(list);
+      }
+
+      detailRow.append(detailCell);
+      tbody.append(detailRow);
+    }
+  });
+
+  table.append(thead, tbody);
+  adminProducts.append(table);
 }
 
-function createProductCard(product) {
-  const card = document.createElement('article');
-  card.className = 'admin-card admin-product-card';
-  const heading = document.createElement('div');
-  heading.className = 'admin-product-heading';
-  const title = document.createElement('div');
-  title.append(
-    createTextElement('h3', '', product.name),
-    createTextElement('p', 'admin-muted', `${product.category.name} · ${product.active ? 'Active' : 'Inactive'}`)
-  );
-  const actions = document.createElement('div');
-  actions.className = 'admin-card-actions';
-  actions.append(
-    createButton('Edit', () => openProductDialog(product)),
-    createButton('Add variant', () => openVariantDialog(product.id))
-  );
-  heading.append(title, actions);
-  card.append(heading);
-
-  if (product.description) {
-    card.append(createTextElement('p', 'admin-description', product.description));
+async function toggleVariantActive(variant) {
+  const nextActive = !variant.active;
+  const label = `${variant.size || 'Default size'} · ${variant.color || 'Default color'}`;
+  const { confirmed } = await confirmDialog({
+    title: nextActive ? 'Reactivate variant' : 'Deactivate variant',
+    message: `${nextActive ? 'Reactivate' : 'Deactivate'} variant #${variant.id} (${label})?`,
+    confirmText: nextActive ? 'Reactivate' : 'Deactivate',
+    danger: !nextActive,
+    onConfirm: () => requestJson(
+      `/api/admin/variants/${encodeURIComponent(variant.id)}/active`,
+      jsonOptions('PATCH', { active: nextActive })
+    ),
+  });
+  if (confirmed) {
+    await refreshProducts();
   }
-  const variantsHeading = createTextElement('h4', 'admin-subheading', 'Variants');
-  card.append(variantsHeading);
-  if (product.variants.length === 0) {
-    card.append(createTextElement('p', 'admin-muted', 'No variants.'));
-  } else {
-    const list = document.createElement('div');
-    list.className = 'admin-variant-list';
-    product.variants.forEach((variant) => {
-      const row = document.createElement('div');
-      row.className = 'admin-variant-item';
-      const description = createTextElement(
-        'p',
-        '',
-        `#${variant.id} · ${variant.size || 'Default size'} · ${variant.color || 'Default color'} · ${formatPrice(variant.price)} · Stock ${variant.stock}`
-      );
-      row.append(description, createButton('Edit variant', () => openVariantDialog(product.id, variant)));
-      list.append(row);
-    });
-    card.append(list);
-  }
-  return card;
 }
 
 function openProductDialog(product = null) {
@@ -546,11 +650,13 @@ async function saveVariant(event) {
   const variant = { size, color, price, stock };
 
   if (editingVariantId !== null && editingVariantOriginal) {
+    const priceChanged = variant.price !== editingVariantOriginal.price;
+    const stockChanged = variant.stock !== editingVariantOriginal.stock;
     const changes = [];
-    if (variant.price !== editingVariantOriginal.price) {
+    if (priceChanged) {
       changes.push(`Price: ${formatPrice(editingVariantOriginal.price)} → ${formatPrice(variant.price)}`);
     }
-    if (variant.stock !== editingVariantOriginal.stock) {
+    if (stockChanged) {
       changes.push(`Stock: ${editingVariantOriginal.stock} → ${variant.stock}`);
     }
     if (changes.length > 0) {
@@ -559,9 +665,12 @@ async function saveVariant(event) {
         title: 'Confirm variant changes',
         message: changes.join(' · '),
         confirmText: 'Save changes',
-        onConfirm: () => requestJson(
+        reasonLabel: stockChanged ? 'Reason for stock change' : '',
+        reasonRequired: stockChanged,
+        maxLength: 255,
+        onConfirm: (reason) => requestJson(
           `/api/admin/variants/${encodeURIComponent(editingVariantId)}`,
-          jsonOptions('PATCH', variant)
+          jsonOptions('PATCH', stockChanged ? { ...variant, reason } : variant)
         ),
       });
       if (confirmed) {
@@ -598,22 +707,71 @@ async function loadStaff() {
   const staff = await requestJson('/api/admin/staff');
   adminStaffList.replaceChildren();
   if (staff.length === 0) {
-    adminStaffList.append(createTextElement('p', 'admin-empty', 'No staff accounts.'));
+    adminStaffList.append(createTextElement('p', 'panel-empty', 'No staff accounts.'));
     return;
   }
-  const list = document.createElement('div');
-  list.className = 'admin-staff-table';
-  staff.forEach((user) => {
-    const row = document.createElement('div');
-    row.className = 'admin-staff-row';
-    row.append(
-      createTextElement('strong', '', user.displayName),
-      createTextElement('span', '', user.phone),
-      createTextElement('span', 'admin-role', user.role)
-    );
-    list.append(row);
+
+  const table = createEl('table', 'panel-table');
+  const thead = document.createElement('thead');
+  const hRow = document.createElement('tr');
+  ['Name', 'Phone', 'Status', 'Actions'].forEach((col) => {
+    const th = createEl('th', '', col);
+    th.scope = 'col';
+    hRow.append(th);
   });
-  adminStaffList.append(list);
+  thead.append(hRow);
+
+  const tbody = document.createElement('tbody');
+  staff.forEach((user) => {
+    const row = document.createElement('tr');
+    const statusCell = document.createElement('td');
+    statusCell.append(createTextElement(
+      'span',
+      `status-badge ${user.active ? 'status-paid' : 'status-cancelled'}`,
+      user.active ? 'Active' : 'Inactive'
+    ));
+
+    const actionsCell = document.createElement('td');
+    actionsCell.append(createButton(
+      user.active ? 'Deactivate' : 'Reactivate',
+      () => toggleStaffActive(user),
+      user.active ? 'danger-button admin-small-button' : 'admin-small-button'
+    ));
+
+    row.append(
+      createTextElement('td', '', user.displayName),
+      createTextElement('td', '', user.phone),
+      statusCell,
+      actionsCell
+    );
+    tbody.append(row);
+  });
+
+  table.append(thead, tbody);
+  adminStaffList.append(table);
+}
+
+async function toggleStaffActive(user) {
+  const nextActive = !user.active;
+  const { confirmed } = await confirmDialog({
+    title: nextActive ? 'Reactivate staff account' : 'Deactivate staff account',
+    message: `${nextActive ? 'Reactivate' : 'Deactivate'} ${user.displayName} (${user.phone})?`,
+    confirmText: nextActive ? 'Reactivate' : 'Deactivate',
+    danger: !nextActive,
+    onConfirm: () => requestJson(
+      `/api/admin/staff/${encodeURIComponent(user.id)}/active`,
+      jsonOptions('PATCH', { active: nextActive })
+    ),
+  });
+  if (confirmed) {
+    await loadStaff();
+  }
+}
+
+function openStaffDialog() {
+  staffForm.reset();
+  clearFormErrors(staffForm);
+  staffDialog.showModal();
 }
 
 async function createStaff(event) {
@@ -652,6 +810,7 @@ async function createStaff(event) {
       '/api/admin/staff',
       jsonOptions('POST', { phone, password, displayName })
     );
+    staffDialog.close();
     staffForm.reset();
     await loadStaff();
     setMessage(result.message || 'Staff account created.');
@@ -663,12 +822,19 @@ async function createStaff(event) {
 }
 
 async function loadReports() {
-  const report = await requestJson('/api/admin/reports');
+  const params = new URLSearchParams({
+    range: reportsRangeSelect.value || 'all',
+    page: String(reportsLowStockPage),
+    limit: '10',
+  });
+  const report = await requestJson(`/api/admin/reports?${params.toString()}`);
+  reportsLowStockPage = report.lowStock.page;
+
   adminReports.replaceChildren();
   const salesCard = document.createElement('section');
   salesCard.className = 'admin-card admin-sales-card';
   salesCard.append(
-    createTextElement('h2', '', 'Total sales'),
+    createTextElement('h2', '', 'Total sales (delivered)'),
     createTextElement('p', 'admin-sales-total', formatPrice(report.totalSales))
   );
 
@@ -689,20 +855,25 @@ async function loadReports() {
 
   const stockCard = document.createElement('section');
   stockCard.className = 'admin-card';
-  stockCard.append(createTextElement('h2', '', 'Low-stock variants'));
-  if (report.lowStockVariants.length === 0) {
+  stockCard.append(createTextElement('h2', '', 'Low-stock variants (< 5)'));
+  if (report.lowStock.items.length === 0) {
     stockCard.append(createTextElement('p', 'admin-empty', 'No variants have stock below 5.'));
   } else {
     const list = document.createElement('div');
     list.className = 'admin-low-stock-list';
-    report.lowStockVariants.forEach((variant) => {
+    report.lowStock.items.forEach((variant) => {
       list.append(createTextElement(
         'p',
         '',
         `#${variant.id} · ${variant.productName} · ${variant.size || 'Default size'} · ${variant.color || 'Default color'} · Stock ${variant.stock}`
       ));
     });
-    stockCard.append(list);
+    const pagWrap = createEl('div', 'pagination-container');
+    renderPagination(pagWrap, report.lowStock, (nextPage) => {
+      reportsLowStockPage = nextPage;
+      loadReports();
+    });
+    stockCard.append(list, pagWrap);
   }
 
   grid.append(countsCard, stockCard);
@@ -770,9 +941,25 @@ async function saveSettings(event) {
 }
 
 document.getElementById('add-product-button').addEventListener('click', () => openProductDialog());
+document.getElementById('open-staff-dialog').addEventListener('click', openStaffDialog);
 document.getElementById('add-variant-row').addEventListener('click', () => addVariantRow());
 document.querySelectorAll('[data-close-dialog]').forEach((button) => {
   button.addEventListener('click', () => button.closest('dialog').close());
+});
+productCategoryFilter.addEventListener('change', () => {
+  productsPage = 1;
+  loadProducts();
+});
+productSearchInput.addEventListener('input', () => {
+  clearTimeout(productSearchTimer);
+  productSearchTimer = setTimeout(() => {
+    productsPage = 1;
+    loadProducts();
+  }, 250);
+});
+reportsRangeSelect.addEventListener('change', () => {
+  reportsLowStockPage = 1;
+  loadReports();
 });
 productForm.addEventListener('submit', saveProduct);
 variantForm.addEventListener('submit', saveVariant);

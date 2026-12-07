@@ -463,19 +463,40 @@ async function updateVariantStock(req, res) {
     return res.status(400).json({ error: 'Reason must be 255 characters or fewer' });
   }
 
-  const [variants] = await pool.execute(
-    'SELECT id, stock FROM product_variants WHERE id = ? LIMIT 1',
-    [variantId]
-  );
-  if (variants.length === 0) {
-    return res.status(404).json({ error: 'Product variant not found' });
-  }
+  const reason = body.reason.trim();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [variants] = await connection.execute(
+      'SELECT id, stock FROM product_variants WHERE id = ? FOR UPDATE',
+      [variantId]
+    );
+    if (variants.length === 0) {
+      throw httpError(404, 'Product variant not found');
+    }
 
-  await pool.execute(
-    'UPDATE product_variants SET stock = ? WHERE id = ?',
-    [body.stock, variantId]
-  );
-  res.json({ message: 'Stock updated', stock: body.stock });
+    const oldStock = Number(variants[0].stock);
+    await connection.execute(
+      'UPDATE product_variants SET stock = ? WHERE id = ?',
+      [body.stock, variantId]
+    );
+    await connection.execute(
+      `INSERT INTO stock_logs (variant_id, changed_by, old_stock, new_stock, reason)
+       VALUES (?, ?, ?, ?, ?)`,
+      [variantId, req.session.userId, oldStock, body.stock, reason]
+    );
+
+    await connection.commit();
+    res.json({ message: 'Stock updated', stock: body.stock });
+  } catch (error) {
+    await connection.rollback();
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 // Reject an unpaid GCash payment, cancel the order, and restore stock in one transaction.

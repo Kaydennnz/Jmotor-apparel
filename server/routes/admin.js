@@ -52,45 +52,105 @@ function isDuplicateEntry(error) {
   return error.code === 'ER_DUP_ENTRY';
 }
 
+function parsePositiveInt(value, fallback, max) {
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+  if (!/^[1-9]\d*$/.test(String(value))) {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < 1) {
+    return null;
+  }
+  return max ? Math.min(num, max) : num;
+}
+
 async function getProducts(req, res) {
+  const page = parsePositiveInt(req.query.page, 1);
+  const limit = parsePositiveInt(req.query.limit, 10, 50);
+  if (page === null || limit === null) {
+    return res.status(400).json({ error: 'Invalid pagination parameters' });
+  }
+
+  const conditions = [];
+  const params = [];
+  if (req.query.category !== undefined && req.query.category !== '') {
+    if (!validId(req.query.category)) {
+      return res.status(400).json({ error: 'Invalid category filter' });
+    }
+    conditions.push('p.category_id = ?');
+    params.push(Number(req.query.category));
+  }
+  if (typeof req.query.q === 'string' && req.query.q.trim()) {
+    conditions.push('p.name LIKE ?');
+    params.push(`%${req.query.q.trim()}%`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [[countRow]] = await pool.execute(
+    `SELECT COUNT(*) AS total FROM products p ${whereClause}`,
+    params
+  );
+  const total = Number(countRow.total);
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, pages);
+  const offset = (safePage - 1) * limit;
+
   const [products] = await pool.execute(
     `SELECT p.id, p.name, p.description, p.category_id AS categoryId,
             c.name AS categoryName, p.is_active AS active
      FROM products p
      JOIN categories c ON c.id = p.category_id
-     ORDER BY p.id`
+     ${whereClause}
+     ORDER BY p.id
+     LIMIT ${limit} OFFSET ${offset}`,
+    params
   );
-  const [variants] = await pool.execute(
-    `SELECT id, product_id AS productId, size, color, price, stock
-     FROM product_variants
-     ORDER BY product_id, id`
-  );
-  const variantsByProduct = new Map();
-  variants.forEach((variant) => {
-    const productId = String(variant.productId);
-    if (!variantsByProduct.has(productId)) {
-      variantsByProduct.set(productId, []);
-    }
-    variantsByProduct.get(productId).push({
-      id: Number(variant.id),
-      size: variant.size,
-      color: variant.color,
-      price: Number(variant.price),
-      stock: Number(variant.stock),
-    });
-  });
 
-  res.json(products.map((product) => ({
-    id: Number(product.id),
-    name: product.name,
-    description: product.description,
-    category: {
-      id: Number(product.categoryId),
-      name: product.categoryName,
-    },
-    active: Boolean(product.active),
-    variants: variantsByProduct.get(String(product.id)) || [],
-  })));
+  const productIds = products.map((p) => Number(p.id));
+  const variantsByProduct = new Map();
+  if (productIds.length > 0) {
+    const placeholders = productIds.map(() => '?').join(', ');
+    const [variants] = await pool.execute(
+      `SELECT id, product_id AS productId, size, color, price, stock, is_active AS active
+       FROM product_variants
+       WHERE product_id IN (${placeholders})
+       ORDER BY product_id, id`,
+      productIds
+    );
+    variants.forEach((variant) => {
+      const productId = String(variant.productId);
+      if (!variantsByProduct.has(productId)) {
+        variantsByProduct.set(productId, []);
+      }
+      variantsByProduct.get(productId).push({
+        id: Number(variant.id),
+        size: variant.size,
+        color: variant.color,
+        price: Number(variant.price),
+        stock: Number(variant.stock),
+        active: Boolean(variant.active),
+      });
+    });
+  }
+
+  res.json({
+    items: products.map((product) => ({
+      id: Number(product.id),
+      name: product.name,
+      description: product.description,
+      category: {
+        id: Number(product.categoryId),
+        name: product.categoryName,
+      },
+      active: Boolean(product.active),
+      variants: variantsByProduct.get(String(product.id)) || [],
+    })),
+    total,
+    page: safePage,
+    pages,
+  });
 }
 
 async function createProduct(req, res) {
@@ -279,46 +339,101 @@ async function updateVariant(req, res) {
   if (!isObject(req.body)) {
     return res.status(400).json({ error: 'Variant details are required' });
   }
-
-  const [variants] = await pool.execute(
-    'SELECT size, color, price, stock FROM product_variants WHERE id = ? LIMIT 1',
-    [req.params.id]
-  );
-  if (variants.length === 0) {
-    return res.status(404).json({ error: 'Product variant not found' });
-  }
-  const current = variants[0];
-  const updated = {
-    size: Object.prototype.hasOwnProperty.call(req.body, 'size') ? req.body.size : current.size,
-    color: Object.prototype.hasOwnProperty.call(req.body, 'color') ? req.body.color : current.color,
-    price: Object.prototype.hasOwnProperty.call(req.body, 'price') ? req.body.price : Number(current.price),
-    stock: Object.prototype.hasOwnProperty.call(req.body, 'stock') ? req.body.stock : Number(current.stock),
-  };
-  const validationError = validateVariant(updated);
-  if (validationError) {
-    return res.status(400).json({ error: validationError });
-  }
-  if (Object.keys(req.body).some((key) => !['size', 'color', 'price', 'stock'].includes(key))) {
-    return res.status(400).json({ error: 'Only size, color, price, and stock can be updated' });
+  if (Object.keys(req.body).some((key) => !['size', 'color', 'price', 'stock', 'reason'].includes(key))) {
+    return res.status(400).json({ error: 'Only size, color, price, stock, and reason can be updated' });
   }
   if (Object.keys(req.body).length === 0) {
     return res.status(400).json({ error: 'At least one variant field is required' });
   }
 
+  const connection = await pool.getConnection();
   try {
-    await pool.execute(
+    await connection.beginTransaction();
+    const [variants] = await connection.execute(
+      'SELECT size, color, price, stock FROM product_variants WHERE id = ? FOR UPDATE',
+      [req.params.id]
+    );
+    if (variants.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'Product variant not found' });
+    }
+    const current = variants[0];
+    const oldStock = Number(current.stock);
+    const updated = {
+      size: Object.prototype.hasOwnProperty.call(req.body, 'size') ? req.body.size : current.size,
+      color: Object.prototype.hasOwnProperty.call(req.body, 'color') ? req.body.color : current.color,
+      price: Object.prototype.hasOwnProperty.call(req.body, 'price') ? req.body.price : Number(current.price),
+      stock: Object.prototype.hasOwnProperty.call(req.body, 'stock') ? req.body.stock : oldStock,
+    };
+    const validationError = validateVariant(updated);
+    if (validationError) {
+      await connection.rollback();
+      return res.status(400).json({ error: validationError });
+    }
+
+    const stockChanged = updated.stock !== oldStock;
+    let reason = null;
+    if (stockChanged) {
+      if (typeof req.body.reason !== 'string' || !req.body.reason.trim()) {
+        await connection.rollback();
+        return res.status(400).json({ error: 'A stock change reason is required' });
+      }
+      reason = req.body.reason.trim();
+      if (reason.length > 255) {
+        await connection.rollback();
+        return res.status(400).json({ error: 'Reason must be 255 characters or fewer' });
+      }
+    }
+
+    await connection.execute(
       `UPDATE product_variants
        SET size = ?, color = ?, price = ?, stock = ?
        WHERE id = ?`,
       [updated.size, updated.color, updated.price, updated.stock, req.params.id]
     );
+    if (stockChanged) {
+      await connection.execute(
+        `INSERT INTO stock_logs (variant_id, changed_by, old_stock, new_stock, reason)
+         VALUES (?, ?, ?, ?, ?)`,
+        [req.params.id, req.session.userId, oldStock, updated.stock, reason]
+      );
+    }
+
+    await connection.commit();
     res.json({ message: 'Variant updated' });
   } catch (error) {
+    await connection.rollback();
     if (isDuplicateEntry(error)) {
       return res.status(409).json({ error: 'A variant with the same size and color already exists for this product' });
     }
     throw error;
+  } finally {
+    connection.release();
   }
+}
+
+async function toggleVariantActive(req, res) {
+  if (!validId(req.params.id)) {
+    return res.status(404).json({ error: 'Product variant not found' });
+  }
+  const body = req.body || {};
+  if (typeof body.active !== 'boolean') {
+    return res.status(400).json({ error: 'Active must be a boolean' });
+  }
+
+  const [variants] = await pool.execute(
+    'SELECT id FROM product_variants WHERE id = ? LIMIT 1',
+    [req.params.id]
+  );
+  if (variants.length === 0) {
+    return res.status(404).json({ error: 'Product variant not found' });
+  }
+
+  await pool.execute(
+    'UPDATE product_variants SET is_active = ? WHERE id = ?',
+    [body.active ? 1 : 0, req.params.id]
+  );
+  res.json({ message: body.active ? 'Variant activated' : 'Variant deactivated', active: body.active });
 }
 
 async function createStaff(req, res) {
@@ -360,51 +475,151 @@ async function createStaff(req, res) {
 
 async function getStaff(req, res) {
   const [staff] = await pool.execute(
-    `SELECT id, display_name AS displayName, phone, role
+    `SELECT id, display_name AS displayName, phone, role, is_active AS active
      FROM users
      WHERE role = ?
      ORDER BY display_name, id`,
     ['staff']
   );
-  res.json(staff.map((user) => ({ ...user, id: Number(user.id) })));
+  res.json(staff.map((user) => ({
+    ...user,
+    id: Number(user.id),
+    active: Boolean(user.active),
+  })));
+}
+
+async function toggleStaffActive(req, res) {
+  if (!validId(req.params.id)) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+  const body = req.body || {};
+  if (typeof body.active !== 'boolean') {
+    return res.status(400).json({ error: 'Active must be a boolean' });
+  }
+
+  const targetId = Number(req.params.id);
+  if (targetId === Number(req.session.userId) && !body.active) {
+    return res.status(409).json({ error: 'You cannot deactivate your own account' });
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [users] = await connection.execute(
+      'SELECT id, role, is_active FROM users WHERE id = ? FOR UPDATE',
+      [targetId]
+    );
+    if (users.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (users[0].role === 'admin' && !body.active) {
+      const [[adminCount]] = await connection.execute(
+        'SELECT COUNT(*) AS cnt FROM users WHERE role = ? AND is_active = 1 AND id != ?',
+        ['admin', targetId]
+      );
+      if (Number(adminCount.cnt) < 1) {
+        await connection.rollback();
+        return res.status(409).json({ error: 'At least one active admin must remain' });
+      }
+    }
+
+    await connection.execute(
+      'UPDATE users SET is_active = ? WHERE id = ?',
+      [body.active ? 1 : 0, targetId]
+    );
+    await connection.commit();
+    res.json({
+      message: body.active ? 'Staff account reactivated' : 'Staff account deactivated',
+      active: body.active,
+    });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function getReports(req, res) {
+  const range = req.query.range || 'all';
+  if (!['today', '7d', '30d', 'all'].includes(range)) {
+    return res.status(400).json({ error: 'Invalid date range' });
+  }
+
+  const page = parsePositiveInt(req.query.page, 1);
+  const limit = parsePositiveInt(req.query.limit, 10, 50);
+  if (page === null || limit === null) {
+    return res.status(400).json({ error: 'Invalid pagination parameters' });
+  }
+
+  let dateCondition = '';
+  if (range === 'today') {
+    dateCondition = 'DATE(created_at) = CURDATE()';
+  } else if (range === '7d') {
+    dateCondition = 'created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)';
+  } else if (range === '30d') {
+    dateCondition = 'created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)';
+  }
+
+  const salesWhere = dateCondition
+    ? `WHERE status = ? AND ${dateCondition}`
+    : 'WHERE status = ?';
   const [sales] = await pool.execute(
     `SELECT COALESCE(SUM(total_amount), 0) AS totalSales
      FROM orders
-     WHERE status = ?`,
+     ${salesWhere}`,
     ['delivered']
   );
+
+  const countsWhere = dateCondition ? `WHERE ${dateCondition}` : '';
   const [counts] = await pool.execute(
-    'SELECT status, COUNT(*) AS orderCount FROM orders GROUP BY status'
+    `SELECT status, COUNT(*) AS orderCount FROM orders ${countsWhere} GROUP BY status`
   );
   const countByStatus = new Map(
     counts.map((row) => [row.status, Number(row.orderCount)])
   );
+
+  const [[lowCountRow]] = await pool.execute(
+    'SELECT COUNT(*) AS total FROM product_variants WHERE stock < ?',
+    [5]
+  );
+  const lowTotal = Number(lowCountRow.total);
+  const lowPages = Math.max(1, Math.ceil(lowTotal / limit));
+  const safeLowPage = Math.min(page, lowPages);
+  const lowOffset = (safeLowPage - 1) * limit;
+
   const [lowStock] = await pool.execute(
     `SELECT pv.id, pv.product_id AS productId, p.name AS productName,
             pv.size, pv.color, pv.price, pv.stock
      FROM product_variants pv
      JOIN products p ON p.id = pv.product_id
      WHERE pv.stock < ?
-     ORDER BY pv.stock, p.name, pv.id`,
+     ORDER BY pv.stock, p.name, pv.id
+     LIMIT ${limit} OFFSET ${lowOffset}`,
     [5]
   );
 
   res.json({
+    range,
     totalSales: Number(sales[0].totalSales),
     orderCounts: orderStatuses.map((status) => ({
       status,
       count: countByStatus.get(status) || 0,
     })),
-    lowStockVariants: lowStock.map((variant) => ({
-      ...variant,
-      id: Number(variant.id),
-      productId: Number(variant.productId),
-      price: Number(variant.price),
-      stock: Number(variant.stock),
-    })),
+    lowStock: {
+      items: lowStock.map((variant) => ({
+        ...variant,
+        id: Number(variant.id),
+        productId: Number(variant.productId),
+        price: Number(variant.price),
+        stock: Number(variant.stock),
+      })),
+      total: lowTotal,
+      page: safeLowPage,
+      pages: lowPages,
+    },
   });
 }
 
@@ -591,8 +806,10 @@ router.post('/products', requireLogin, requireRole('admin'), createProduct);
 router.patch('/products/:id', requireLogin, requireRole('admin'), updateProduct);
 router.post('/products/:id/variants', requireLogin, requireRole('admin'), addVariant);
 router.patch('/variants/:id', requireLogin, requireRole('admin'), updateVariant);
+router.patch('/variants/:id/active', requireLogin, requireRole('admin'), toggleVariantActive);
 router.post('/staff', requireLogin, requireRole('admin'), createStaff);
 router.get('/staff', requireLogin, requireRole('admin'), getStaff);
+router.patch('/staff/:id/active', requireLogin, requireRole('admin'), toggleStaffActive);
 router.get('/reports', requireLogin, requireRole('admin'), getReports);
 router.get('/settings', requireLogin, requireRole('admin'), getSettings);
 router.patch('/settings', requireLogin, requireRole('admin'), updateSettings);

@@ -83,50 +83,37 @@
                   Add product
                 </button>
               </div>
-              <div id="admin-products" class="admin-product-list"></div>
+              <div class="product-filters">
+                <input id="product-search" type="search" placeholder="Search product name..."
+                       aria-label="Search product name">
+                <select id="product-category-filter" aria-label="Filter by category">
+                  <option value="">All categories</option>
+                </select>
+              </div>
+              <div id="admin-products" class="table-scroll"></div>
+              <div id="admin-products-pagination" class="pagination-container"></div>
             </section>
 
             <section class="panel-section" data-section="staff" aria-labelledby="admin-staff-heading" hidden>
               <div class="panel-section-header">
                 <h1 id="admin-staff-heading">Staff</h1>
+                <button id="open-staff-dialog" class="add-button admin-action-button" type="button">
+                  Create staff
+                </button>
               </div>
 
-              <section class="admin-card">
-                <h2>Staff accounts</h2>
-                <div id="admin-staff-list" class="admin-staff-list"></div>
-              </section>
-
-              <section class="admin-card">
-                <h2>Create staff account</h2>
-                <form id="staff-form" class="admin-form" novalidate>
-                  <div class="admin-form-grid">
-                    <div class="ui-field">
-                      <label for="staff-name">Display name</label>
-                      <input id="staff-name" name="displayName" type="text" maxlength="100" required>
-                      <p class="field-error" data-error-for="displayName"></p>
-                    </div>
-                    <div class="ui-field">
-                      <label for="staff-phone">Phone number</label>
-                      <input id="staff-phone" name="phone" type="tel" inputmode="numeric"
-                             pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX" required>
-                      <p class="field-error" data-error-for="phone"></p>
-                    </div>
-                    <div class="ui-field">
-                      <label for="staff-password">Password</label>
-                      <input id="staff-password" name="password" type="password"
-                             minlength="8" autocomplete="new-password" required>
-                      <p class="field-error" data-error-for="password"></p>
-                    </div>
-                  </div>
-                  <p class="field-error" data-error-for="form"></p>
-                  <button class="add-button admin-action-button" type="submit">Create staff</button>
-                </form>
-              </section>
+              <div id="admin-staff-list" class="table-scroll"></div>
             </section>
 
             <section class="panel-section" data-section="reports" aria-labelledby="admin-reports-heading" hidden>
               <div class="panel-section-header">
                 <h1 id="admin-reports-heading">Reports</h1>
+                <select id="reports-range" class="reports-range-select" aria-label="Report date range">
+                  <option value="all">All time</option>
+                  <option value="today">Today</option>
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d">Last 30 days</option>
+                </select>
               </div>
               <div id="admin-reports"></div>
             </section>
@@ -253,6 +240,39 @@
         <div class="ui-dialog-footer">
           <button class="secondary-button ui-btn" type="button" data-close-dialog>Close</button>
           <button class="add-button ui-btn" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="staff-dialog" class="ui-dialog">
+      <form id="staff-form" class="admin-form" novalidate>
+        <div class="ui-dialog-header">
+          <h2 class="ui-dialog-title">Create staff account</h2>
+          <button class="ui-dialog-close" type="button" data-close-dialog aria-label="Close">×</button>
+        </div>
+        <div class="ui-dialog-body">
+          <div class="ui-field">
+            <label for="staff-name">Display name</label>
+            <input id="staff-name" name="displayName" type="text" maxlength="100" required>
+            <p class="field-error" data-error-for="displayName"></p>
+          </div>
+          <div class="ui-field">
+            <label for="staff-phone">Phone number</label>
+            <input id="staff-phone" name="phone" type="tel" inputmode="numeric"
+                   pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX" required>
+            <p class="field-error" data-error-for="phone"></p>
+          </div>
+          <div class="ui-field">
+            <label for="staff-password">Password</label>
+            <input id="staff-password" name="password" type="password"
+                   minlength="8" autocomplete="new-password" required>
+            <p class="field-error" data-error-for="password"></p>
+          </div>
+          <p class="field-error admin-form-error" data-error-for="form" aria-live="polite"></p>
+        </div>
+        <div class="ui-dialog-footer">
+          <button class="secondary-button ui-btn" type="button" data-close-dialog>Close</button>
+          <button class="add-button ui-btn" type="submit">Create staff</button>
         </div>
       </form>
     </dialog>
