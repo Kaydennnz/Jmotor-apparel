@@ -21,7 +21,7 @@
                 </option>
             @endforeach
         </select>
-        <button type="submit" class="add-button admin-small-button" style="width: auto;">Filter</button>
+        <button type="submit" class="add-button admin-small-button">Filter</button>
     </form>
 
     <div class="table-scroll">
@@ -39,10 +39,17 @@
                 @forelse ($products as $product)
                     <tr>
                         <td>
-                            <strong>{{ $product->name }}</strong>
-                            @if ($product->description)
-                                <p class="admin-muted" style="margin: 4px 0 0;">{{ $product->description }}</p>
-                            @endif
+                            <div class="admin-product-cell">
+                                @if ($product->image_url)
+                                    <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="admin-product-thumb">
+                                @endif
+                                <div>
+                                    <strong>{{ $product->name }}</strong>
+                                    @if ($product->description)
+                                        <p class="admin-muted" style="margin: 4px 0 0;">{{ $product->description }}</p>
+                                    @endif
+                                </div>
+                            </div>
                         </td>
                         <td>{{ $product->category?->name }}</td>
                         <td>
@@ -74,22 +81,16 @@
                                 </summary>
                                 <div class="admin-variant-list" style="margin-top: 10px;">
                                     @forelse ($product->variants as $variant)
-                                        <div class="admin-variant-item" style="flex-wrap: wrap; gap: 10px;">
-                                            <form method="POST" action="{{ route('admin.variants.update', $variant) }}"
-                                                  style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1;">
+                                        <div class="admin-variant-item">
+                                            <form method="POST" action="{{ route('admin.variants.update', $variant) }}" class="variant-inline-form">
                                                 @csrf
                                                 @method('PATCH')
-                                                <span style="font-weight: 700; min-width: 45px;">#{{ $variant->id }}</span>
-                                                <input type="text" name="size" value="{{ $variant->size }}" maxlength="30" placeholder="Size"
-                                                       aria-label="Size" style="width: 90px; min-height: 34px; border: 1px solid #cdd4ce; border-radius: 5px; padding: 4px 8px;">
-                                                <input type="text" name="color" value="{{ $variant->color }}" maxlength="50" placeholder="Color"
-                                                       aria-label="Color" style="width: 110px; min-height: 34px; border: 1px solid #cdd4ce; border-radius: 5px; padding: 4px 8px;">
-                                                <input type="number" name="price" value="{{ (float) $variant->price }}" min="1" step="0.01" required
-                                                       aria-label="Price" style="width: 100px; min-height: 34px; border: 1px solid #cdd4ce; border-radius: 5px; padding: 4px 8px;">
-                                                <input type="number" name="stock" value="{{ $variant->stock }}" min="0" step="1" required
-                                                       aria-label="Stock" style="width: 80px; min-height: 34px; border: 1px solid #cdd4ce; border-radius: 5px; padding: 4px 8px;">
-                                                <input type="text" name="reason" maxlength="255" placeholder="Reason (if stock changed)"
-                                                       aria-label="Stock change reason" style="width: 185px; min-height: 34px; border: 1px solid #cdd4ce; border-radius: 5px; padding: 4px 8px;">
+                                                <span style="font-weight: 700; min-width: 42px;">#{{ $variant->id }}</span>
+                                                <input type="text" name="size" value="{{ $variant->size }}" maxlength="30" placeholder="Size" aria-label="Size" style="width: 88px;">
+                                                <input type="text" name="color" value="{{ $variant->color }}" maxlength="50" placeholder="Color" aria-label="Color" style="width: 110px;">
+                                                <input type="number" name="price" value="{{ (float) $variant->price }}" min="1" step="0.01" required aria-label="Price" style="width: 96px;">
+                                                <input type="number" name="stock" value="{{ $variant->stock }}" min="0" step="1" required aria-label="Stock" style="width: 78px;">
+                                                <input type="text" name="reason" maxlength="255" placeholder="Reason (if stock changed)" aria-label="Stock change reason" style="width: 180px;">
                                                 <button type="submit" class="admin-small-button">Save</button>
                                             </form>
 
@@ -109,7 +110,7 @@
                             </details>
 
                             <dialog id="edit-product-{{ $product->id }}" class="ui-dialog">
-                                <form method="POST" action="{{ route('admin.products.update', $product) }}" class="admin-form">
+                                <form method="POST" action="{{ route('admin.products.update', $product) }}" enctype="multipart/form-data" class="admin-form">
                                     @csrf
                                     @method('PATCH')
                                     <div class="ui-dialog-header">
@@ -132,6 +133,14 @@
                                                     <option value="{{ $cat->id }}" {{ $product->category_id === $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
                                                 @endforeach
                                             </select>
+                                        </div>
+                                        <div class="ui-field">
+                                            <label>Upload new image (optional)</label>
+                                            <input name="image" type="file" accept="image/*">
+                                        </div>
+                                        <div class="ui-field">
+                                            <label>Or image URL (optional)</label>
+                                            <input name="image_url" type="text" maxlength="2048" value="{{ $product->image_url }}">
                                         </div>
                                         <label class="admin-active-field">
                                             <input type="checkbox" name="is_active" value="1" {{ $product->is_active ? 'checked' : '' }}>
@@ -193,7 +202,7 @@
 </section>
 
 <dialog id="add-product-dialog" class="ui-dialog">
-    <form method="POST" action="{{ route('admin.products.store') }}" class="admin-form">
+    <form method="POST" action="{{ route('admin.products.store') }}" enctype="multipart/form-data" class="admin-form">
         @csrf
         <div class="ui-dialog-header">
             <h2 class="ui-dialog-title">Add product</h2>
@@ -217,10 +226,14 @@
                     @endforeach
                 </select>
             </div>
+            <div class="ui-field">
+                <label for="new-product-image">Product image (optional)</label>
+                <input id="new-product-image" name="image" type="file" accept="image/*">
+            </div>
 
             <div class="admin-panel-heading">
                 <h3>Initial Variants</h3>
-                <button type="button" id="add-variant-row-btn" class="secondary-button admin-inline-button" style="width: auto; margin: 0;">
+                <button type="button" id="add-variant-row-btn" class="secondary-button admin-inline-button">
                     + Add variant row
                 </button>
             </div>

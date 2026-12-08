@@ -26,44 +26,40 @@
             <nav class="panel-nav">
                 @if ($isAdminPanel)
                     <a href="{{ route('admin.dashboard') }}"
-                       class="panel-nav-item {{ request()->routeIs('admin.dashboard') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('admin.dashboard') ? 'is-active' : '' }}">
                         Dashboard
                     </a>
                     <a href="{{ route('admin.orders') }}"
-                       class="panel-nav-item {{ request()->routeIs('admin.orders') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('admin.orders') ? 'is-active' : '' }}">
                         Orders
                     </a>
                     <a href="{{ route('admin.products') }}"
-                       class="panel-nav-item {{ request()->routeIs('admin.products') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('admin.products') ? 'is-active' : '' }}">
                         Products &amp; Stock
                     </a>
+                    <a href="{{ route('admin.categories') }}"
+                       class="panel-nav-item {{ request()->routeIs('admin.categories') ? 'is-active' : '' }}">
+                        Categories
+                    </a>
                     <a href="{{ route('admin.staff') }}"
-                       class="panel-nav-item {{ request()->routeIs('admin.staff') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('admin.staff') ? 'is-active' : '' }}">
                         Staff
                     </a>
                     <a href="{{ route('admin.reports') }}"
-                       class="panel-nav-item {{ request()->routeIs('admin.reports') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('admin.reports') ? 'is-active' : '' }}">
                         Reports
                     </a>
                     <a href="{{ route('admin.settings') }}"
-                       class="panel-nav-item {{ request()->routeIs('admin.settings') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('admin.settings') ? 'is-active' : '' }}">
                         Settings
                     </a>
                 @else
                     <a href="{{ route('staff.orders') }}"
-                       class="panel-nav-item {{ request()->routeIs('staff.orders') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('staff.orders') ? 'is-active' : '' }}">
                         Orders
                     </a>
                     <a href="{{ route('staff.stock') }}"
-                       class="panel-nav-item {{ request()->routeIs('staff.stock') ? 'is-active' : '' }}"
-                       style="text-decoration: none; display: block;">
+                       class="panel-nav-item {{ request()->routeIs('staff.stock') ? 'is-active' : '' }}">
                         Stock
                     </a>
                 @endif
@@ -74,9 +70,9 @@
                     <strong>{{ auth()->user()->display_name }}</strong>
                     <span class="panel-user-role">{{ auth()->user()->role }}</span>
                 </div>
-                <form method="POST" action="{{ route('logout') }}" style="margin: 0;">
+                <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit" class="panel-logout-btn" style="width: 100%;">Logout</button>
+                    <button type="submit" class="panel-logout-btn">Logout</button>
                 </form>
             </div>
         </aside>

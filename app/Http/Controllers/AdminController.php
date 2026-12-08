@@ -199,6 +199,8 @@ class AdminController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,svg', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:2048'],
             'variants' => ['required', 'array', 'min:1'],
             'variants.*.size' => ['nullable', 'string', 'max:30'],
             'variants.*.color' => ['nullable', 'string', 'max:50'],
@@ -206,14 +208,17 @@ class AdminController extends Controller
             'variants.*.stock' => ['required', 'integer', 'min:0'],
         ]);
 
+        $imageUrl = $this->resolveProductImage($request, $validated['image_url'] ?? null);
+
         try {
-            DB::transaction(function () use ($validated) {
+            DB::transaction(function () use ($validated, $imageUrl) {
                 $product = Product::query()->create([
                     'category_id' => (int) $validated['category_id'],
                     'name' => trim($validated['name']),
                     'description' => isset($validated['description']) && trim($validated['description']) !== ''
                         ? trim($validated['description'])
                         : null,
+                    'image_url' => $imageUrl,
                     'is_active' => true,
                 ]);
 
@@ -244,8 +249,17 @@ class AdminController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,svg', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:2048'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $imageUrl = $product->image_url;
+        if ($request->hasFile('image')) {
+            $imageUrl = $this->resolveProductImage($request, null);
+        } elseif ($request->filled('image_url')) {
+            $imageUrl = trim((string) $validated['image_url']);
+        }
 
         $product->update([
             'name' => trim($validated['name']),
@@ -253,10 +267,45 @@ class AdminController extends Controller
                 ? trim($validated['description'])
                 : null,
             'category_id' => (int) $validated['category_id'],
+            'image_url' => $imageUrl,
             'is_active' => $request->boolean('is_active'),
         ]);
 
         return back()->with('status', 'Product updated.');
+    }
+
+    public function categories(): View
+    {
+        $categories = Category::query()
+            ->withCount('products')
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.categories', [
+            'categories' => $categories,
+        ]);
+    }
+
+    public function storeCategory(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100', 'unique:categories,name'],
+        ]);
+
+        Category::query()->create(['name' => trim($validated['name'])]);
+
+        return redirect()->route('admin.categories')->with('status', 'Category created.');
+    }
+
+    public function updateCategory(Request $request, Category $category): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100', 'unique:categories,name,'.$category->id],
+        ]);
+
+        $category->update(['name' => trim($validated['name'])]);
+
+        return redirect()->route('admin.categories')->with('status', 'Category updated.');
     }
 
     public function storeVariant(Request $request, Product $product): RedirectResponse
@@ -382,6 +431,34 @@ class AdminController extends Controller
         ]);
 
         return redirect()->route('admin.staff')->with('status', 'Staff account created.');
+    }
+
+    public function updateStaff(Request $request, User $user): RedirectResponse
+    {
+        if ($user->role !== 'staff') {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'display_name' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone,'.$user->id],
+            'password' => ['nullable', 'string', 'min:8'],
+        ], [
+            'phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'phone.unique' => 'Phone number is already registered.',
+        ]);
+
+        $updates = [
+            'display_name' => trim($validated['display_name']),
+            'phone' => $validated['phone'],
+        ];
+        if (! empty($validated['password'])) {
+            $updates['password_hash'] = $validated['password'];
+        }
+
+        $user->update($updates);
+
+        return redirect()->route('admin.staff')->with('status', 'Staff account updated.');
     }
 
     public function toggleStaffActive(Request $request, User $user): RedirectResponse
@@ -667,5 +744,25 @@ class AdminController extends Controller
         }
 
         return $value;
+    }
+
+    private function resolveProductImage(Request $request, ?string $fallbackUrl): ?string
+    {
+        if ($request->hasFile('image')) {
+            $dir = public_path('images/products');
+            if (! is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+            $file = $request->file('image');
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+            $filename = 'prod-'.Str::lower(Str::random(12)).'.'.$ext;
+            $file->move($dir, $filename);
+
+            return '/images/products/'.$filename;
+        }
+
+        $trimmed = trim((string) $fallbackUrl);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 }

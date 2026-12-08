@@ -21,6 +21,7 @@ Route::redirect('/admin.html', '/admin');
 // Public Storefront (staff/admin redirected to their panels)
 Route::middleware('storefront.only')->group(function () {
     Route::get('/', [CatalogController::class, 'index'])->name('catalog');
+    Route::get('/faq', [CatalogController::class, 'faq'])->name('faq');
 });
 
 // Auth
@@ -59,12 +60,17 @@ Route::middleware('role:staff,admin')->group(function () {
     Route::post('/panel/orders/{order}/reject-payment', [StaffController::class, 'rejectPayment'])->name('panel.orders.reject-payment');
     Route::post('/panel/orders/{order}/mark-refunded', [StaffController::class, 'markRefunded'])->name('panel.orders.mark-refunded');
     Route::post('/panel/orders/{order}/cancel', [StaffController::class, 'cancelOrder'])->name('panel.orders.cancel');
+    Route::get('/panel/orders/{order}/receipt', [StaffController::class, 'receipt'])->name('panel.orders.receipt');
 });
 
 // Admin Panel
 Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
+
+    Route::get('/categories', [AdminController::class, 'categories'])->name('categories');
+    Route::post('/categories', [AdminController::class, 'storeCategory'])->name('categories.store');
+    Route::patch('/categories/{category}', [AdminController::class, 'updateCategory'])->name('categories.update');
 
     Route::get('/products', [AdminController::class, 'products'])->name('products');
     Route::post('/products', [AdminController::class, 'storeProduct'])->name('products.store');
@@ -75,6 +81,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
 
     Route::get('/staff', [AdminController::class, 'staff'])->name('staff');
     Route::post('/staff', [AdminController::class, 'storeStaff'])->name('staff.store');
+    Route::patch('/staff/{user}', [AdminController::class, 'updateStaff'])->name('staff.update');
     Route::patch('/staff/{user}/active', [AdminController::class, 'toggleStaffActive'])->name('staff.active');
 
     Route::get('/reports', [AdminController::class, 'reports'])->name('reports');

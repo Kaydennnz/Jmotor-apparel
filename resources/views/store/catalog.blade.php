@@ -20,16 +20,14 @@
     <section aria-labelledby="categories-title">
         <h2 id="categories-title" class="section-title">Shop by category</h2>
         <div class="category-filters" aria-label="Product categories">
-            <a href="{{ route('catalog') }}"
+            <a href="{{ route('catalog', array_filter(['q' => $q, 'sort' => $sort !== 'name_asc' ? $sort : null])) }}"
                class="filter-button"
-               style="text-decoration: none;"
                aria-pressed="{{ $activeCategoryId === null ? 'true' : 'false' }}">
                 All
             </a>
             @foreach ($categories as $category)
-                <a href="{{ route('catalog', ['category' => $category->id]) }}"
+                <a href="{{ route('catalog', array_filter(['category' => $category->id, 'q' => $q, 'sort' => $sort !== 'name_asc' ? $sort : null])) }}"
                    class="filter-button"
-                   style="text-decoration: none;"
                    aria-pressed="{{ $activeCategoryId === $category->id ? 'true' : 'false' }}">
                     {{ $category->name }}
                 </a>
@@ -39,8 +37,37 @@
 
     <section aria-labelledby="products-title">
         <div class="section-heading">
-            <h2 id="products-title" class="section-title">Shop all gear</h2>
-            <p class="product-count" aria-live="polite">{{ $products->count() }} {{ Str::plural('product', $products->count()) }}</p>
+            <div>
+                <h2 id="products-title" class="section-title">
+                    @if ($q !== '')
+                        Search results for "{{ $q }}"
+                    @else
+                        Shop all gear
+                    @endif
+                </h2>
+                @if ($q !== '')
+                    <p style="margin: 4px 0 0; font-size: 0.85rem;">
+                        <a href="{{ route('catalog', array_filter(['category' => $activeCategoryId])) }}" class="continue-shopping">Clear search</a>
+                    </p>
+                @endif
+            </div>
+
+            <div class="catalog-toolbar">
+                <p class="product-count" aria-live="polite">{{ $products->count() }} {{ Str::plural('product', $products->count()) }}</p>
+                <form method="GET" action="{{ route('catalog') }}" class="catalog-sort-form">
+                    @if ($activeCategoryId)
+                        <input type="hidden" name="category" value="{{ $activeCategoryId }}">
+                    @endif
+                    @if ($q !== '')
+                        <input type="hidden" name="q" value="{{ $q }}">
+                    @endif
+                    <select name="sort" aria-label="Sort products" onchange="this.form.submit()">
+                        <option value="name_asc" {{ $sort === 'name_asc' ? 'selected' : '' }}>Sort: A–Z</option>
+                        <option value="price_asc" {{ $sort === 'price_asc' ? 'selected' : '' }}>Price: Low to High</option>
+                        <option value="price_desc" {{ $sort === 'price_desc' ? 'selected' : '' }}>Price: High to Low</option>
+                    </select>
+                </form>
+            </div>
         </div>
 
         <div class="product-grid" aria-live="polite">
@@ -48,12 +75,15 @@
                 <button type="button"
                         class="product-card"
                         data-open-product="{{ $product->id }}">
+                    @if ($product->image_url)
+                        <div class="product-card-thumb">
+                            <img src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">
+                        </div>
+                    @endif
                     <span class="product-category">{{ $product->category?->name }}</span>
                     <h3 class="product-name">{{ $product->name }}</h3>
                     @if ($product->description)
-                        <p style="margin: 0 0 14px; color: #66716b; font-size: 0.9rem; line-height: 1.45;">
-                            {{ Str::limit($product->description, 110) }}
-                        </p>
+                        <p class="product-card-desc">{{ Str::limit($product->description, 95) }}</p>
                     @endif
                     <p class="product-price">
                         @if ($product->from_price !== null)
@@ -64,14 +94,17 @@
                     </p>
                 </button>
             @empty
-                <p class="empty-message">No products found in this category.</p>
+                <p class="empty-message">No products match your current filter or search.</p>
             @endforelse
         </div>
     </section>
 </main>
 
 <dialog id="product-dialog" class="product-dialog" aria-labelledby="detail-name">
-    <button id="close-dialog" class="close-button" type="button" aria-label="Close product details">Close</button>
+    <button id="close-dialog" class="close-button" type="button" aria-label="Close product details">Close ×</button>
+    <div id="detail-image-wrap" class="detail-image-wrap" hidden>
+        <img id="detail-image" src="" alt="">
+    </div>
     <p id="detail-category" class="eyebrow"></p>
     <h2 id="detail-name"></h2>
     <p id="detail-description" class="detail-description"></p>
@@ -88,22 +121,26 @@
     </div>
 
     <p id="variant-price" class="variant-price"></p>
-    <p id="variant-stock" class="variant-stock" aria-live="polite" style="color: #66716b; font-size: 0.9rem;"></p>
+    <p id="variant-stock" class="variant-stock" aria-live="polite"></p>
 
     @auth
         @if (auth()->user()->role === 'customer')
-            <form method="POST" action="{{ route('cart.items.store') }}" id="add-to-cart-form">
+            <form method="POST" action="{{ route('cart.items.store') }}" id="add-to-cart-form" class="dialog-cart-form">
                 @csrf
                 <input type="hidden" name="variant_id" id="selected-variant-id" value="">
-                <label class="quantity-label" for="detail-quantity">Quantity</label>
-                <input id="detail-quantity" name="quantity" class="quantity-input" type="number" min="1" max="99" step="1" value="1" required>
-                <button id="add-to-cart" class="add-button" type="submit" style="margin-top: 16px;">Add to cart</button>
+                <div class="dialog-cart-row">
+                    <div>
+                        <label class="quantity-label" for="detail-quantity">Quantity</label>
+                        <input id="detail-quantity" name="quantity" class="quantity-input" type="number" min="1" max="99" step="1" value="1" required>
+                    </div>
+                    <button id="add-to-cart" class="add-button" type="submit">Add to cart</button>
+                </div>
             </form>
         @endif
     @else
-        <p style="margin-top: 16px;">
-            <a href="{{ route('login') }}" class="checkout-button" style="width: 100%;">Sign in to add to cart</a>
-        </p>
+        <div class="dialog-cart-row" style="margin-top: 16px;">
+            <a href="{{ route('login') }}" class="checkout-button">Sign in to add to cart</a>
+        </div>
     @endauth
 </dialog>
 @endsection
@@ -115,6 +152,8 @@
     const dialog = document.getElementById('product-dialog');
     if (!dialog) return;
 
+    const imageWrap = document.getElementById('detail-image-wrap');
+    const imageEl = document.getElementById('detail-image');
     const categoryEl = document.getElementById('detail-category');
     const nameEl = document.getElementById('detail-name');
     const descEl = document.getElementById('detail-description');
@@ -178,6 +217,14 @@
             categoryEl.textContent = product.categoryName;
             nameEl.textContent = product.name;
             descEl.textContent = product.description || '';
+
+            if (product.imageUrl) {
+                imageEl.src = product.imageUrl;
+                imageEl.alt = product.name;
+                imageWrap.hidden = false;
+            } else {
+                imageWrap.hidden = true;
+            }
 
             const sizes = [...new Set(product.variants.map(v => v.size))];
             sizeSelect.replaceChildren();

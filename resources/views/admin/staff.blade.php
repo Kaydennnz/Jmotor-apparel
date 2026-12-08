@@ -32,14 +32,51 @@
                             </span>
                         </td>
                         <td>
-                            <form method="POST" action="{{ route('admin.staff.active', $member) }}">
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="active" value="{{ $member->is_active ? '0' : '1' }}">
-                                <button type="submit" class="{{ $member->is_active ? 'danger-button' : '' }} admin-small-button">
-                                    {{ $member->is_active ? 'Deactivate' : 'Reactivate' }}
+                            <div class="table-actions">
+                                <button type="button"
+                                        class="admin-small-button"
+                                        onclick="document.getElementById('edit-staff-{{ $member->id }}').showModal()">
+                                    Edit
                                 </button>
-                            </form>
+                                <form method="POST" action="{{ route('admin.staff.active', $member) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="active" value="{{ $member->is_active ? '0' : '1' }}">
+                                    <button type="submit" class="{{ $member->is_active ? 'danger-button' : '' }} admin-small-button">
+                                        {{ $member->is_active ? 'Deactivate' : 'Reactivate' }}
+                                    </button>
+                                </form>
+                            </div>
+
+                            <dialog id="edit-staff-{{ $member->id }}" class="ui-dialog">
+                                <form method="POST" action="{{ route('admin.staff.update', $member) }}" class="admin-form">
+                                    @csrf
+                                    @method('PATCH')
+                                    <div class="ui-dialog-header">
+                                        <h2 class="ui-dialog-title">Edit staff account</h2>
+                                        <button class="ui-dialog-close" type="button" onclick="this.closest('dialog').close()">×</button>
+                                    </div>
+                                    <div class="ui-dialog-body">
+                                        <div class="ui-field">
+                                            <label>Display name</label>
+                                            <input name="display_name" type="text" maxlength="100" value="{{ $member->display_name }}" required>
+                                        </div>
+                                        <div class="ui-field">
+                                            <label>Phone number</label>
+                                            <input name="phone" type="tel" inputmode="numeric"
+                                                   pattern="09[0-9]{9}" maxlength="11" value="{{ $member->phone }}" required>
+                                        </div>
+                                        <div class="ui-field">
+                                            <label>New password (leave blank to keep current)</label>
+                                            <input name="password" type="password" minlength="8" autocomplete="new-password">
+                                        </div>
+                                    </div>
+                                    <div class="ui-dialog-footer">
+                                        <button type="button" class="secondary-button ui-btn" onclick="this.closest('dialog').close()">Cancel</button>
+                                        <button type="submit" class="add-button ui-btn">Save changes</button>
+                                    </div>
+                                </form>
+                            </dialog>
                         </td>
                     </tr>
                 @empty

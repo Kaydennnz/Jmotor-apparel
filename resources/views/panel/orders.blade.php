@@ -46,11 +46,19 @@
         <section class="admin-card" style="margin: 18px 0; border: 2px solid #263f30;">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                 <h2 style="margin: 0;">Order #{{ $selectedOrder->id }} Details</h2>
-                <a href="{{ route($ordersRoute, request()->except('view')) }}"
-                   class="secondary-button admin-small-button"
-                   style="width: auto; margin: 0; text-decoration: none;">
-                    Close details ×
-                </a>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <a href="{{ route('panel.orders.receipt', $selectedOrder) }}"
+                       target="_blank"
+                       class="secondary-button admin-small-button"
+                       style="text-decoration: none;">
+                        Print packing slip
+                    </a>
+                    <a href="{{ route($ordersRoute, request()->except('view')) }}"
+                       class="secondary-button admin-small-button"
+                       style="text-decoration: none;">
+                        Close details ×
+                    </a>
+                </div>
             </div>
 
             <p class="detail-summary" style="margin: 12px 0;">

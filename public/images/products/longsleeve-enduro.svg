@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Enduro Line Long Sleeve">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f6f3"/>
+      <stop offset="100%" stop-color="#e8ece6"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#14251e" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="400" height="300" rx="16" fill="url(#bg)"/>
+  <circle cx="200" cy="150" r="102" fill="#ffffff" opacity="0.7"/>
+  
+      <g filter="url(#sh)" transform="translate(55,44)">
+        <path d="M95 28 L120 18 Q145 34 170 18 L195 28 L272 78 L252 108 L212 82 L205 198 L85 198 L78 82 L38 108 L18 78 Z" fill="#334c3b" stroke="#14251e" stroke-width="3"/>
+        <path d="M120 18 Q145 42 170 18" fill="none" stroke="#ffffff" stroke-width="4"/>
+        <polygon points="145,74 166,108 124,108" fill="#b7d46c"/>
+        <rect x="115" y="118" width="60" height="8" rx="4" fill="#ffffff" opacity="0.85"/>
+      </g>
+    
+</svg>

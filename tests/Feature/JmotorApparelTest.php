@@ -277,4 +277,57 @@ class JmotorApparelTest extends TestCase
             ->patch("/admin/staff/{$admin->id}/active", ['active' => '0'])
             ->assertSessionHasErrors('staff');
     }
+
+    public function test_navbar_search_price_sort_faq_categories_staff_edit_and_packing_slip(): void
+    {
+        // Search & sort on storefront + FAQ
+        $this->get('/?q=Gloves&sort=price_asc')
+            ->assertOk()
+            ->assertSee('Jmotor TrailGrip Riding Gloves')
+            ->assertDontSee('Jmotor Moto Badge Sticker Pack');
+
+        $this->get('/faq')
+            ->assertOk()
+            ->assertSee('Frequently Asked Questions');
+
+        // Admin category management & staff edit
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $staff = User::query()->where('role', 'staff')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->post('/admin/categories', ['name' => 'Helmets'])
+            ->assertRedirect('/admin/categories');
+        $this->assertDatabaseHas('categories', ['name' => 'Helmets']);
+
+        $this->actingAs($admin)
+            ->patch("/admin/staff/{$staff->id}", [
+                'display_name' => 'Updated Staff Name',
+                'phone' => $staff->phone,
+                'password' => 'NewStaff@123',
+            ])
+            ->assertRedirect('/admin/staff');
+        $this->assertSame('Updated Staff Name', $staff->fresh()->display_name);
+
+        // Packing slip view accessible by staff
+        $customer = User::factory()->create();
+        $variant = ProductVariant::query()->firstOrFail();
+        $this->actingAs($customer)->post('/cart/items', ['variant_id' => $variant->id, 'quantity' => 1]);
+        $this->actingAs($customer)->post('/checkout', [
+            'recipient_name' => 'Slip Buyer',
+            'recipient_phone' => '09175556666',
+            'street_address' => '1 Rider St',
+            'barangay' => 'Bagong Pag-asa',
+            'city' => 'Quezon City',
+            'province' => 'Metro Manila',
+            'postal_code' => '1105',
+            'payment_method' => 'cod',
+        ]);
+        $order = Order::query()->where('user_id', $customer->id)->firstOrFail();
+
+        $this->actingAs($staff)
+            ->get("/panel/orders/{$order->id}/receipt")
+            ->assertOk()
+            ->assertSee('Packing Slip')
+            ->assertSee('Slip Buyer');
+    }
 }

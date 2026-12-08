@@ -9,8 +9,8 @@
     </div>
 
     <form method="GET" action="{{ route('staff.stock') }}" class="product-filters" style="margin-bottom: 16px;">
-        <input type="search" name="q" value="{{ $q }}" placeholder="Search product name..." aria-label="Search product name">
-        <button type="submit" class="add-button admin-small-button" style="width: auto;">Search</button>
+        <input type="search" name="q" value="{{ $q }}" placeholder="Search product name or SKU..." aria-label="Search product name or SKU">
+        <button type="submit" class="add-button admin-small-button">Search</button>
     </form>
 
     <div class="table-scroll">
@@ -25,41 +25,41 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse ($products as $product)
-                    @foreach ($product->variants as $variant)
-                        <tr>
-                            <td>
-                                <strong>{{ $product->name }}</strong>
-                                @if (! $product->is_active || ! $variant->is_active)
-                                    <span class="status-badge status-cancelled">Inactive</span>
-                                @endif
-                            </td>
-                            <td>{{ $variant->size ?: 'Default size' }} · {{ $variant->color ?: 'Default color' }}</td>
-                            <td>₱{{ number_format((float) $variant->price, 2) }}</td>
-                            <td><strong>{{ $variant->stock }}</strong></td>
-                            <td>
-                                <form method="POST" action="{{ route('staff.variants.stock', $variant) }}" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="number" name="stock" min="0" step="1" value="{{ $variant->stock }}" required
-                                           aria-label="New stock for {{ $product->name }}"
-                                           style="width: 82px; min-height: 36px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 6px 8px;">
-                                    <input type="text" name="reason" maxlength="255" placeholder="Reason (restock, audit...)" required
-                                           aria-label="Reason for stock change"
-                                           style="min-width: 170px; min-height: 36px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 6px 8px;">
-                                    <button type="submit" class="add-button admin-small-button" style="width: auto;">Save</button>
-                                </form>
-                            </td>
-                        </tr>
-                    @endforeach
+                @forelse ($variants as $variant)
+                    <tr>
+                        <td>
+                            <strong>{{ $variant->product?->name }}</strong>
+                            @if (! $variant->product?->is_active || ! $variant->is_active)
+                                <span class="status-badge status-cancelled">Inactive</span>
+                            @endif
+                        </td>
+                        <td>{{ $variant->size ?: 'Default size' }} · {{ $variant->color ?: 'Default color' }}</td>
+                        <td>₱{{ number_format((float) $variant->price, 2) }}</td>
+                        <td><strong>{{ $variant->stock }}</strong></td>
+                        <td>
+                            <form method="POST" action="{{ route('staff.variants.stock', $variant) }}" class="inline-action-form">
+                                @csrf
+                                @method('PATCH')
+                                <input type="number" name="stock" min="0" step="1" value="{{ $variant->stock }}" required
+                                       aria-label="New stock for {{ $variant->product?->name }}"
+                                       style="width: 80px;">
+                                <input type="text" name="reason" maxlength="255" placeholder="Reason (restock, audit...)" required
+                                       aria-label="Reason for stock change"
+                                       style="min-width: 170px;">
+                                <button type="submit" class="add-button admin-small-button">Save</button>
+                            </form>
+                        </td>
+                    </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="panel-empty">No products found.</td>
+                        <td colspan="5" class="panel-empty">No variants match your search.</td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+
+    @include('partials.pagination', ['paginator' => $variants])
 
     <section class="admin-card" style="margin-top: 24px;">
         <h2>Recent stock adjustments</h2>

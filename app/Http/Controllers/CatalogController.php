@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -18,16 +19,29 @@ class CatalogController extends Controller
             $activeCategoryId = (int) $request->query('category');
         }
 
+        $q = trim((string) $request->query('q', ''));
+        $sort = (string) $request->query('sort', 'name_asc');
+        if (! in_array($sort, ['name_asc', 'price_asc', 'price_desc'], true)) {
+            $sort = 'name_asc';
+        }
+
         $query = Product::query()
             ->with([
                 'category',
-                'variants' => fn ($q) => $q->where('is_active', true)->orderBy('size')->orderBy('color')->orderBy('id'),
+                'variants' => fn ($vq) => $vq->where('is_active', true)->orderBy('size')->orderBy('color')->orderBy('id'),
             ])
             ->where('is_active', true)
             ->orderBy('name');
 
         if ($activeCategoryId) {
             $query->where('category_id', $activeCategoryId);
+        }
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('name', 'like', '%'.$q.'%')
+                    ->orWhere('description', 'like', '%'.$q.'%');
+            });
         }
 
         $products = $query->get()->map(function (Product $product) {
@@ -37,11 +51,18 @@ class CatalogController extends Controller
             return $product;
         });
 
+        if ($sort === 'price_asc') {
+            $products = $products->sortBy(fn (Product $p) => $p->from_price ?? PHP_FLOAT_MAX)->values();
+        } elseif ($sort === 'price_desc') {
+            $products = $products->sortByDesc(fn (Product $p) => $p->from_price ?? -1)->values();
+        }
+
         $productsPayload = $products->mapWithKeys(fn (Product $product) => [
             $product->id => [
                 'id' => $product->id,
                 'name' => $product->name,
                 'description' => $product->description,
+                'imageUrl' => $product->image_url,
                 'categoryName' => $product->category?->name ?? '',
                 'variants' => $product->variants->map(fn ($v) => [
                     'id' => $v->id,
@@ -57,7 +78,16 @@ class CatalogController extends Controller
             'categories' => $categories,
             'products' => $products,
             'activeCategoryId' => $activeCategoryId,
+            'q' => $q,
+            'sort' => $sort,
             'productsPayload' => $productsPayload,
+        ]);
+    }
+
+    public function faq(): View
+    {
+        return view('store.faq', [
+            'settings' => Setting::current(),
         ]);
     }
 }

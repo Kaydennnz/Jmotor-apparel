@@ -111,28 +111,43 @@ class StaffController extends Controller
     {
         $q = trim((string) $request->query('q', ''));
 
-        $productsQuery = Product::query()
-            ->with(['category', 'variants' => fn ($v) => $v->orderBy('id')])
-            ->orderBy('name')
-            ->orderBy('id');
+        $variantsQuery = ProductVariant::query()
+            ->with('product')
+            ->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->select('product_variants.*')
+            ->orderBy('products.name')
+            ->orderBy('product_variants.id');
 
         if ($q !== '') {
-            $productsQuery->where('name', 'like', '%'.$q.'%');
+            $variantsQuery->where(function (Builder $sub) use ($q) {
+                $sub->where('products.name', 'like', '%'.$q.'%')
+                    ->orWhere('product_variants.sku', 'like', '%'.$q.'%');
+            });
         }
 
-        $products = $productsQuery->get();
+        $variants = $variantsQuery->paginate(12)->withQueryString();
 
         $recentLogs = StockLog::query()
             ->with(['variant.product', 'changedByUser'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->limit(15)
+            ->limit(10)
             ->get();
 
         return view('staff.stock', [
-            'products' => $products,
+            'variants' => $variants,
             'recentLogs' => $recentLogs,
             'q' => $q,
+        ]);
+    }
+
+    public function receipt(Order $order): View
+    {
+        $order->load(['user', 'items.variant.product', 'payments' => fn ($q) => $q->orderByDesc('id')]);
+
+        return view('panel.receipt', [
+            'order' => $order,
+            'settings' => \App\Models\Setting::current(),
         ]);
     }
 

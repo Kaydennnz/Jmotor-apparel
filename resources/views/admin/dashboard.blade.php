@@ -3,7 +3,7 @@
 @section('title', 'Dashboard | Admin Panel | Jmotor Apparel')
 
 @push('head')
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="{{ asset('js/chart.umd.min.js') }}" defer></script>
 @endpush
 
 @section('content')

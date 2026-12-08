@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="RoadShield Armored Gloves">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f6f3"/>
+      <stop offset="100%" stop-color="#e8ece6"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#14251e" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="400" height="300" rx="16" fill="url(#bg)"/>
+  <circle cx="200" cy="150" r="102" fill="#ffffff" opacity="0.7"/>
+  
+      <g filter="url(#sh)" transform="translate(85,48)">
+        <path d="M58 178 L48 112 L34 90 Q28 78 40 72 Q50 68 58 84 L62 40 Q64 24 76 24 Q88 24 88 40 L88 78 L94 30 Q96 14 108 14 Q120 14 120 30 L118 80 L126 36 Q128 22 140 22 Q152 22 150 38 L142 88 L152 54 Q156 42 166 46 Q176 50 172 66 L154 140 L152 178 Z" fill="#17211d" stroke="#0d1411" stroke-width="3"/>
+        <rect x="64" y="88" width="84" height="20" rx="9" fill="#46584f" stroke="#b7d46c" stroke-width="2.5"/>
+        <rect x="56" y="165" width="98" height="24" rx="6" fill="#36553f"/>
+        <circle cx="80" cy="98" r="4" fill="#b7d46c"/><circle cx="98" cy="98" r="4" fill="#b7d46c"/><circle cx="116" cy="98" r="4" fill="#b7d46c"/><circle cx="134" cy="98" r="4" fill="#b7d46c"/>
+      </g>
+    
+</svg>
