@@ -68,9 +68,17 @@
                 @csrf
                 <p class="step-label">Step 3 of 3 · Account details ({{ $verifiedPhone }})</p>
 
-                <label for="register-name">Full name</label>
-                <input id="register-name" name="display_name" type="text"
-                       autocomplete="name" maxlength="100" value="{{ old('display_name') }}" required>
+                <label for="register-first-name">First name</label>
+                <input id="register-first-name" name="first_name" type="text"
+                       autocomplete="given-name" maxlength="40" value="{{ old('first_name') }}" required>
+
+                <label for="register-middle-name">Middle name (optional)</label>
+                <input id="register-middle-name" name="middle_name" type="text"
+                       autocomplete="additional-name" maxlength="30" value="{{ old('middle_name') }}">
+
+                <label for="register-last-name">Last name</label>
+                <input id="register-last-name" name="last_name" type="text"
+                       autocomplete="family-name" maxlength="40" value="{{ old('last_name') }}" required>
 
                 <label for="register-password">Password</label>
                 <input id="register-password" name="password" type="password"

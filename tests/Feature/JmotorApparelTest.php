@@ -53,7 +53,9 @@ class JmotorApparelTest extends TestCase
         $this->assertSame('09171234567', session('verified_phone'));
 
         $step3 = $this->post('/register', [
-            'display_name' => 'Rider Juan',
+            'first_name' => 'Rider',
+            'middle_name' => 'M.',
+            'last_name' => 'Juan',
             'password' => 'Secret@123',
             'password_confirmation' => 'Secret@123',
         ]);
@@ -61,7 +63,7 @@ class JmotorApparelTest extends TestCase
         $this->assertAuthenticated();
         $this->assertDatabaseHas('users', [
             'phone' => '09171234567',
-            'display_name' => 'Rider Juan',
+            'display_name' => 'Rider M. Juan',
             'role' => 'customer',
         ]);
     }

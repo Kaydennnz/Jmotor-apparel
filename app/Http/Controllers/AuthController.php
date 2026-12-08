@@ -188,9 +188,20 @@ class AuthController extends Controller
         }
 
         $validated = $request->validate([
-            'display_name' => ['required', 'string', 'max:100'],
+            'first_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
+            'middle_name' => ['nullable', 'string', 'max:30'],
+            'last_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
+            'display_name' => ['nullable', 'string', 'max:100'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
+
+        $fullName = isset($validated['first_name'])
+            ? trim(implode(' ', array_filter([
+                trim((string) $validated['first_name']),
+                trim((string) ($validated['middle_name'] ?? '')),
+                trim((string) ($validated['last_name'] ?? '')),
+            ])))
+            : trim((string) $validated['display_name']);
 
         if (User::query()->where('phone', $phone)->exists()) {
             $request->session()->forget('verified_phone');
@@ -203,7 +214,7 @@ class AuthController extends Controller
         $user = User::query()->create([
             'phone' => $phone,
             'password_hash' => $validated['password'],
-            'display_name' => trim($validated['display_name']),
+            'display_name' => mb_substr($fullName, 0, 100),
             'role' => 'customer',
             'phone_verified' => true,
             'is_active' => true,
