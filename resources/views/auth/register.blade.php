@@ -68,7 +68,7 @@
                 @csrf
                 <p class="step-label">Step 3 of 3 · Account details ({{ $verifiedPhone }})</p>
 
-                <label for="register-name">Display name</label>
+                <label for="register-name">Full name</label>
                 <input id="register-name" name="display_name" type="text"
                        autocomplete="name" maxlength="100" value="{{ old('display_name') }}" required>
 

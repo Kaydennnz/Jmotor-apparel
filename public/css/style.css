@@ -2862,3 +2862,22 @@ select {
   color: #557526;
   font-size: 0.78rem;
 }
+
+/* === Account Settings Card & Button Alignment === */
+.account-settings-grid .checkout-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-settings-grid .panel-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.account-settings-grid .panel-form .add-button {
+  margin-top: auto;
+  align-self: flex-start;
+  width: auto;
+  padding: 10px 22px;
+}

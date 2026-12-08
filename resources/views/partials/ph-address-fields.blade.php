@@ -14,7 +14,7 @@
 <div class="ph-address-widget" data-ph-address>
     <div class="admin-form-grid">
         <div class="ui-field">
-            <label for="{{ $addrPrefix }}-rec-name">Recipient name</label>
+            <label for="{{ $addrPrefix }}-rec-name">Recipient full name</label>
             <input id="{{ $addrPrefix }}-rec-name" name="recipient_name" type="text" maxlength="100"
                    value="{{ $recNameVal }}" required>
         </div>

@@ -28,7 +28,7 @@
                     <input id="acc-phone" type="text" value="{{ $user->phone }}" disabled>
                 </div>
                 <div class="ui-field">
-                    <label for="acc-name">Display name</label>
+                    <label for="acc-name">Full name</label>
                     <input id="acc-name" name="display_name" type="text" maxlength="100"
                            value="{{ old('display_name', $user->display_name) }}" required>
                 </div>
