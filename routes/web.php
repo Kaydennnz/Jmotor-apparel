@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
@@ -47,6 +48,11 @@ Route::middleware('role:customer')->group(function () {
 
     Route::get('/orders', [CheckoutOrderController::class, 'orders'])->name('orders.index');
     Route::post('/orders/{order}/cancel', [CheckoutOrderController::class, 'cancelOrder'])->name('orders.cancel');
+
+    Route::get('/account', [AccountController::class, 'show'])->name('account.show');
+    Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
+    Route::patch('/account/password', [AccountController::class, 'updatePassword'])->name('account.password');
+    Route::put('/account/address', [AccountController::class, 'updateAddress'])->name('account.address');
 });
 
 // Staff & Shared Order Actions (Staff + Admin)

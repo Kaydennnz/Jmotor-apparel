@@ -330,4 +330,52 @@ class JmotorApparelTest extends TestCase
             ->assertSee('Packing Slip')
             ->assertSee('Slip Buyer');
     }
+
+    public function test_customer_account_settings_and_sidebar_render(): void
+    {
+        $customer = User::factory()->create([
+            'display_name' => 'Old Name',
+        ]);
+
+        $this->actingAs($customer)
+            ->get('/')
+            ->assertOk()
+            ->assertSee('customer-drawer')
+            ->assertSee('Account Settings');
+
+        $this->actingAs($customer)
+            ->get('/account')
+            ->assertOk()
+            ->assertSee('Account Settings');
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', ['display_name' => 'New Rider Name'])
+            ->assertRedirect('/account');
+        $this->assertSame('New Rider Name', $customer->fresh()->display_name);
+
+        $this->actingAs($customer)
+            ->patch('/account/password', [
+                'current_password' => 'Password@123',
+                'password' => 'RiderNew@123',
+                'password_confirmation' => 'RiderNew@123',
+            ])
+            ->assertRedirect('/account');
+
+        $this->actingAs($customer)
+            ->put('/account/address', [
+                'recipient_name' => 'New Rider Name',
+                'recipient_phone' => '09178889999',
+                'street_address' => '99 Highway Rd',
+                'barangay' => 'San Roque',
+                'city' => 'Marikina',
+                'province' => 'Metro Manila',
+                'postal_code' => '1800',
+            ])
+            ->assertRedirect('/account');
+
+        $this->assertDatabaseHas('addresses', [
+            'user_id' => $customer->id,
+            'city' => 'Marikina',
+        ]);
+    }
 }

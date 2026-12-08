@@ -73,8 +73,8 @@ class DatabaseSeeder extends Seeder
             [8, 4, 'Jmotor RoadFlex Knee Guards', 'Lightweight knee protection with flexible, contoured shells.', '/images/products/kneeguard-roadflex.jpg'],
             [9, 5, 'Jmotor TrailLock Elbow Guards', 'Adjustable elbow guards with a flexible shell for trail riding.', '/images/products/elbowguard-traillock.jpg'],
             [10, 5, 'Jmotor RoadFlex Elbow Guards', 'Low-profile elbow protection with comfortable, secure straps.', '/images/products/elbowguard-roadflex.jpg'],
-            [11, 6, 'Jmotor Racing Number Sticker Set', 'Water-resistant racing number decals for helmets and gear.', '/images/products/sticker-number.jpg'],
-            [12, 6, 'Jmotor Moto Badge Sticker Pack', 'A set of durable Jmotor-inspired moto badge decals.', '/images/products/sticker-badge.jpg'],
+            [11, 6, 'Jmotor Racing Number Sticker Set', 'Water-resistant racing number decals for helmets and gear.', '/images/products/sticker-number.svg'],
+            [12, 6, 'Jmotor Moto Badge Sticker Pack', 'A set of durable Jmotor-inspired moto badge decals.', '/images/products/sticker-badge.svg'],
         ];
         foreach ($products as [$id, $catId, $name, $desc, $imageUrl]) {
             Product::query()->updateOrCreate(
