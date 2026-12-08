@@ -20,29 +20,79 @@ use Illuminate\View\View;
 
 class CheckoutOrderController extends Controller
 {
-    public function showCheckout(): View
+    public function buyNow(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'variant_id' => ['required', 'integer', 'min:1'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:99'],
+        ]);
+
+        $variant = ProductVariant::query()
+            ->where('id', $validated['variant_id'])
+            ->where('is_active', true)
+            ->whereHas('product', fn ($q) => $q->where('is_active', true))
+            ->first();
+
+        if (! $variant) {
+            return back()->withErrors(['checkout' => 'Product variant is unavailable.']);
+        }
+
+        if ((int) $validated['quantity'] > $variant->stock) {
+            return back()->withErrors(['checkout' => 'Requested quantity exceeds available stock ('.$variant->stock.' left).']);
+        }
+
+        $request->session()->put('buy_now_item', [
+            'variant_id' => $variant->id,
+            'quantity' => (int) $validated['quantity'],
+        ]);
+
+        return redirect()->route('checkout.show', ['buy_now' => 1]);
+    }
+
+    public function showCheckout(Request $request): View
     {
         $userId = Auth::id();
-        $cartItems = CartItem::query()
-            ->with(['variant.product'])
-            ->where('user_id', $userId)
-            ->orderBy('id')
-            ->get();
+        $isBuyNow = $request->boolean('buy_now') && $request->session()->has('buy_now_item');
 
-        $items = $cartItems->map(function (CartItem $item) {
-            $unitPrice = (float) ($item->variant?->price ?? 0);
-            $lineTotal = round($unitPrice * $item->quantity, 2);
+        if ($isBuyNow) {
+            $buyNow = $request->session()->get('buy_now_item');
+            $variant = ProductVariant::query()->with('product')->find($buyNow['variant_id']);
+            $items = collect();
+            if ($variant) {
+                $unitPrice = (float) $variant->price;
+                $qty = (int) $buyNow['quantity'];
+                $items = collect([[
+                    'variant_id' => $variant->id,
+                    'product_name' => $variant->product?->name ?? 'Unavailable product',
+                    'size' => $variant->size ?: 'Default size',
+                    'color' => $variant->color ?: 'Default color',
+                    'unit_price' => $unitPrice,
+                    'quantity' => $qty,
+                    'line_total' => round($unitPrice * $qty, 2),
+                ]]);
+            }
+        } else {
+            $cartItems = CartItem::query()
+                ->with(['variant.product'])
+                ->where('user_id', $userId)
+                ->orderBy('id')
+                ->get();
 
-            return [
-                'variant_id' => $item->variant_id,
-                'product_name' => $item->variant?->product?->name ?? 'Unavailable product',
-                'size' => $item->variant?->size ?: 'Default size',
-                'color' => $item->variant?->color ?: 'Default color',
-                'unit_price' => $unitPrice,
-                'quantity' => $item->quantity,
-                'line_total' => $lineTotal,
-            ];
-        });
+            $items = $cartItems->map(function (CartItem $item) {
+                $unitPrice = (float) ($item->variant?->price ?? 0);
+                $lineTotal = round($unitPrice * $item->quantity, 2);
+
+                return [
+                    'variant_id' => $item->variant_id,
+                    'product_name' => $item->variant?->product?->name ?? 'Unavailable product',
+                    'size' => $item->variant?->size ?: 'Default size',
+                    'color' => $item->variant?->color ?: 'Default color',
+                    'unit_price' => $unitPrice,
+                    'quantity' => $item->quantity,
+                    'line_total' => $lineTotal,
+                ];
+            });
+        }
 
         $savedAddress = Address::query()
             ->where('user_id', $userId)
@@ -58,11 +108,18 @@ class CheckoutOrderController extends Controller
             'total' => round((float) $items->sum('line_total'), 2),
             'savedAddress' => $savedAddress,
             'settings' => $settings,
+            'isBuyNow' => $isBuyNow,
         ]);
     }
 
     public function placeOrder(Request $request): RedirectResponse
     {
+        if (! $request->filled('street_address') && $request->filled('street_name')) {
+            $house = trim((string) $request->input('house_lot', ''));
+            $street = trim((string) $request->input('street_name', ''));
+            $request->merge(['street_address' => $house !== '' ? "{$house}, {$street}" : $street]);
+        }
+
         $validated = $request->validate([
             'recipient_name' => ['required', 'string', 'max:100'],
             'recipient_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
@@ -95,8 +152,10 @@ class CheckoutOrderController extends Controller
         }
 
         $userId = Auth::id();
+        $isBuyNow = $request->boolean('buy_now') && $request->session()->has('buy_now_item');
+        $buyNowItem = $isBuyNow ? $request->session()->get('buy_now_item') : null;
 
-        $order = DB::transaction(function () use ($validated, $paymentMethod, $paymentStatus, $referenceNumber, $userId) {
+        $order = DB::transaction(function () use ($validated, $paymentMethod, $paymentStatus, $referenceNumber, $userId, $isBuyNow, $buyNowItem) {
             $settings = Setting::current();
             $enabledMap = [
                 'cod' => (bool) $settings->payment_cod_enabled,
@@ -110,15 +169,24 @@ class CheckoutOrderController extends Controller
                 ]);
             }
 
-            $cartItems = CartItem::query()
-                ->where('user_id', $userId)
-                ->lockForUpdate()
-                ->get();
-
-            if ($cartItems->isEmpty()) {
-                throw ValidationException::withMessages([
-                    'checkout' => 'Your cart is empty.',
+            if ($isBuyNow && $buyNowItem) {
+                $cartItems = collect([
+                    (object) [
+                        'variant_id' => (int) $buyNowItem['variant_id'],
+                        'quantity' => (int) $buyNowItem['quantity'],
+                    ],
                 ]);
+            } else {
+                $cartItems = CartItem::query()
+                    ->where('user_id', $userId)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($cartItems->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Your cart is empty.',
+                    ]);
+                }
             }
 
             $existingDefault = Address::query()
@@ -227,10 +295,16 @@ class CheckoutOrderController extends Controller
                 'created_at' => now(),
             ]);
 
-            CartItem::query()->where('user_id', $userId)->delete();
+            if (! $isBuyNow) {
+                CartItem::query()->where('user_id', $userId)->delete();
+            }
 
             return $order;
         });
+
+        if ($isBuyNow) {
+            $request->session()->forget('buy_now_item');
+        }
 
         return redirect()
             ->route('orders.index', ['order' => $order->id])

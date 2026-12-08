@@ -378,4 +378,49 @@ class JmotorApparelTest extends TestCase
             'city' => 'Marikina',
         ]);
     }
+
+    public function test_buy_now_places_order_without_touching_existing_cart(): void
+    {
+        $customer = User::factory()->create();
+        $variants = ProductVariant::query()->take(2)->get();
+        $cartVariant = $variants[0];
+        $buyNowVariant = $variants[1];
+        $initialBuyNowStock = $buyNowVariant->stock;
+
+        // Put one item in the cart first
+        $this->actingAs($customer)
+            ->post('/cart/items', ['variant_id' => $cartVariant->id, 'quantity' => 1]);
+
+        // Buy Now a different item
+        $this->actingAs($customer)
+            ->post('/buy-now', ['variant_id' => $buyNowVariant->id, 'quantity' => 2])
+            ->assertRedirect('/checkout?buy_now=1');
+
+        $this->actingAs($customer)
+            ->get('/checkout?buy_now=1')
+            ->assertOk()
+            ->assertSee('PSGC API');
+
+        $this->actingAs($customer)
+            ->post('/checkout', [
+                'buy_now' => '1',
+                'recipient_name' => 'Zamboanga Rider',
+                'recipient_phone' => '09171239999',
+                'house_lot' => 'Lot 8 Blk 3',
+                'street_name' => '123 Rider Ave',
+                'barangay' => 'Cabaluay',
+                'city' => 'Zamboanga City',
+                'province' => 'Zamboanga City (Independent City)',
+                'postal_code' => '7000',
+                'payment_method' => 'cod',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame($initialBuyNowStock - 2, $buyNowVariant->fresh()->stock);
+        $this->assertDatabaseHas('cart_items', [
+            'user_id' => $customer->id,
+            'variant_id' => $cartVariant->id,
+            'quantity' => 1,
+        ]);
+    }
 }

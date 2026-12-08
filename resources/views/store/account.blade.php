@@ -62,47 +62,8 @@
             <form method="POST" action="{{ route('account.address') }}" class="panel-form" data-confirm="Save your default shipping address?">
                 @csrf
                 @method('PUT')
-                <div class="admin-form-grid">
-                    <div class="ui-field">
-                        <label for="acc-rec-name">Recipient name</label>
-                        <input id="acc-rec-name" name="recipient_name" type="text" maxlength="100"
-                               value="{{ old('recipient_name', $address?->recipient_name ?? $user->display_name) }}" required>
-                    </div>
-                    <div class="ui-field">
-                        <label for="acc-rec-phone">Recipient phone</label>
-                        <input id="acc-rec-phone" name="recipient_phone" type="tel" inputmode="numeric"
-                               pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX"
-                               value="{{ old('recipient_phone', $address?->recipient_phone ?? $user->phone) }}" required>
-                    </div>
-                </div>
-                <div class="ui-field">
-                    <label for="acc-street">Street address</label>
-                    <input id="acc-street" name="street_address" type="text" maxlength="255"
-                           value="{{ old('street_address', $address?->street_address) }}" required>
-                </div>
-                <div class="admin-form-grid">
-                    <div class="ui-field">
-                        <label for="acc-brgy">Barangay</label>
-                        <input id="acc-brgy" name="barangay" type="text" maxlength="100"
-                               value="{{ old('barangay', $address?->barangay) }}" required>
-                    </div>
-                    <div class="ui-field">
-                        <label for="acc-city">City</label>
-                        <input id="acc-city" name="city" type="text" maxlength="100"
-                               value="{{ old('city', $address?->city) }}" required>
-                    </div>
-                    <div class="ui-field">
-                        <label for="acc-prov">Province</label>
-                        <input id="acc-prov" name="province" type="text" maxlength="100"
-                               value="{{ old('province', $address?->province) }}" required>
-                    </div>
-                    <div class="ui-field">
-                        <label for="acc-zip">Postal code</label>
-                        <input id="acc-zip" name="postal_code" type="text" maxlength="20"
-                               value="{{ old('postal_code', $address?->postal_code) }}" required>
-                    </div>
-                </div>
-                <button type="submit" class="add-button">Save address</button>
+                @include('partials.ph-address-fields', ['prefix' => 'acc', 'savedAddress' => $address])
+                <button type="submit" class="add-button" style="margin-top: 10px;">Save address</button>
             </form>
         </section>
     </div>

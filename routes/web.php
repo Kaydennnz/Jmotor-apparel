@@ -44,6 +44,7 @@ Route::middleware('role:customer')->group(function () {
     Route::delete('/cart/items/{variantId}', [CartController::class, 'destroy'])->whereNumber('variantId')->name('cart.items.destroy');
 
     Route::get('/checkout', [CheckoutOrderController::class, 'showCheckout'])->name('checkout.show');
+    Route::post('/buy-now', [CheckoutOrderController::class, 'buyNow'])->name('checkout.buy-now');
     Route::post('/checkout', [CheckoutOrderController::class, 'placeOrder'])->name('checkout.place');
 
     Route::get('/orders', [CheckoutOrderController::class, 'orders'])->name('orders.index');

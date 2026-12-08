@@ -62,6 +62,12 @@ class AccountController extends Controller
 
     public function updateAddress(Request $request): RedirectResponse
     {
+        if (! $request->filled('street_address') && $request->filled('street_name')) {
+            $house = trim((string) $request->input('house_lot', ''));
+            $street = trim((string) $request->input('street_name', ''));
+            $request->merge(['street_address' => $house !== '' ? "{$house}, {$street}" : $street]);
+        }
+
         $validated = $request->validate([
             'recipient_name' => ['required', 'string', 'max:100'],
             'recipient_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],

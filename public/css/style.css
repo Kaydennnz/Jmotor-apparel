@@ -2840,3 +2840,25 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+/* === PSGC PH Address Dropdowns === */
+.ph-select {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #cdd4ce;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #fff;
+  color: #17211d;
+}
+
+.ph-select:disabled {
+  background: #f2f4f2;
+  color: #748078;
+}
+
+.addr-api-badge {
+  font-weight: 400;
+  color: #557526;
+  font-size: 0.78rem;
+}

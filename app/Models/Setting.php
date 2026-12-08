@@ -40,7 +40,7 @@ class Setting extends Model
             'id' => 1,
             'shop_name' => 'Jmotor Apparel',
             'contact_phone' => '09170000000',
-            'address' => '123 Rider Ave, Quezon City, Metro Manila',
+            'address' => '123 Rider Ave, Cabaluay, Zamboanga City, 7000',
             'gcash_name' => 'Jmotor Apparel',
             'gcash_number' => '09170000000',
             'payment_cod_enabled' => true,

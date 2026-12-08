@@ -18,7 +18,7 @@ class DatabaseSeeder extends Seeder
             [
                 'shop_name' => 'Jmotor Apparel',
                 'contact_phone' => '09170000000',
-                'address' => '123 Rider Ave, Quezon City, Metro Manila',
+                'address' => '123 Rider Ave, Cabaluay, Zamboanga City, 7000',
                 'gcash_name' => 'Jmotor Apparel',
                 'gcash_number' => '09170000000',
                 'payment_cod_enabled' => true,
@@ -65,10 +65,10 @@ class DatabaseSeeder extends Seeder
         $products = [
             [1, 1, 'Jmotor TrailGrip Riding Gloves', 'Breathable padded gloves with reinforced palms for daily rides and light trail use.', '/images/products/gloves-trailgrip.jpg'],
             [2, 1, 'Jmotor RoadShield Gloves', 'Abrasion-resistant road gloves with armored knuckles and a secure wrist closure.', '/images/products/gloves-roadshield.jpg'],
-            [3, 2, 'Jmotor Apex Moto Long Sleeve', 'Lightweight riding shirt with a comfortable, relaxed fit.', '/images/products/longsleeve-apex.jpg'],
-            [4, 2, 'Jmotor Enduro Line Long Sleeve', 'Durable long sleeve for trail days and everyday wear.', '/images/products/longsleeve-enduro.jpg'],
-            [5, 3, 'Jmotor Garage Classic T-Shirt', 'Soft cotton crew-neck tee with a clean garage-inspired design.', '/images/products/tee-garage.jpg'],
-            [6, 3, 'Jmotor Ride More T-Shirt', 'Everyday cotton tee for riders, available in two versatile colors.', '/images/products/tee-ridemore.jpg'],
+            [3, 2, 'Jmotor Apex Moto Long Sleeve', 'Lightweight riding shirt with a comfortable, relaxed fit.', '/images/products/longsleeve-apex.svg'],
+            [4, 2, 'Jmotor Enduro Line Long Sleeve', 'Durable long sleeve for trail days and everyday wear.', '/images/products/longsleeve-enduro.svg'],
+            [5, 3, 'Jmotor Garage Classic T-Shirt', 'Soft cotton crew-neck tee with a clean garage-inspired design.', '/images/products/tee-garage.svg'],
+            [6, 3, 'Jmotor Ride More T-Shirt', 'Everyday cotton tee for riders, available in two versatile colors.', '/images/products/tee-ridemore.svg'],
             [7, 4, 'Jmotor TrailLock Knee Guards', 'Adjustable impact guards designed to stay in place on the trail.', '/images/products/kneeguard-traillock.jpg'],
             [8, 4, 'Jmotor RoadFlex Knee Guards', 'Lightweight knee protection with flexible, contoured shells.', '/images/products/kneeguard-roadflex.jpg'],
             [9, 5, 'Jmotor TrailLock Elbow Guards', 'Adjustable elbow guards with a flexible shell for trail riding.', '/images/products/elbowguard-traillock.jpg'],

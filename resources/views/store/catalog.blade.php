@@ -133,7 +133,8 @@
                         <label class="quantity-label" for="detail-quantity">Quantity</label>
                         <input id="detail-quantity" name="quantity" class="quantity-input" type="number" min="1" max="99" step="1" value="1" required>
                     </div>
-                    <button id="add-to-cart" class="add-button" type="submit">Add to cart</button>
+                    <button id="add-to-cart" class="secondary-button ui-btn" type="submit">Add to cart</button>
+                    <button id="buy-now-btn" class="add-button ui-btn" type="submit" formaction="{{ route('checkout.buy-now') }}">Buy now</button>
                 </div>
             </form>
         @endif
@@ -164,6 +165,7 @@
     const variantInput = document.getElementById('selected-variant-id');
     const qtyInput = document.getElementById('detail-quantity');
     const addBtn = document.getElementById('add-to-cart');
+    const buyNowBtn = document.getElementById('buy-now-btn');
 
     let currentProduct = null;
 
@@ -196,6 +198,7 @@
             stockEl.textContent = 'Out of stock';
             if (variantInput) variantInput.value = '';
             if (addBtn) addBtn.disabled = true;
+            if (buyNowBtn) buyNowBtn.disabled = true;
             return;
         }
 
@@ -207,6 +210,7 @@
             if (Number(qtyInput.value) > v.stock && v.stock > 0) qtyInput.value = String(v.stock);
         }
         if (addBtn) addBtn.disabled = v.stock < 1;
+        if (buyNowBtn) buyNowBtn.disabled = v.stock < 1;
     }
 
     document.querySelectorAll('[data-open-product]').forEach(btn => {

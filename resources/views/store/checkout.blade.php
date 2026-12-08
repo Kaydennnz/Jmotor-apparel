@@ -36,36 +36,10 @@
                 <form id="checkout-form" method="POST" action="{{ route('checkout.place') }}"
                       data-confirm="Place this order for ₱{{ number_format($total, 2) }}?">
                     @csrf
-                    <div class="address-fields">
-                        <label for="recipient-name">Recipient name</label>
-                        <input id="recipient-name" name="recipient_name" type="text" maxlength="100"
-                               value="{{ old('recipient_name', $savedAddress?->recipient_name ?? auth()->user()->display_name) }}" required>
-
-                        <label for="recipient-phone">Phone number</label>
-                        <input id="recipient-phone" name="recipient_phone" type="tel" inputmode="numeric"
-                               pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX"
-                               value="{{ old('recipient_phone', $savedAddress?->recipient_phone ?? auth()->user()->phone) }}" required>
-
-                        <label for="street">Street address</label>
-                        <input id="street" name="street_address" type="text" maxlength="255"
-                               value="{{ old('street_address', $savedAddress?->street_address) }}" required>
-
-                        <label for="barangay">Barangay</label>
-                        <input id="barangay" name="barangay" type="text" maxlength="100"
-                               value="{{ old('barangay', $savedAddress?->barangay) }}" required>
-
-                        <label for="city">City</label>
-                        <input id="city" name="city" type="text" maxlength="100"
-                               value="{{ old('city', $savedAddress?->city) }}" required>
-
-                        <label for="province">Province</label>
-                        <input id="province" name="province" type="text" maxlength="100"
-                               value="{{ old('province', $savedAddress?->province) }}" required>
-
-                        <label for="postal-code">Postal code</label>
-                        <input id="postal-code" name="postal_code" type="text" maxlength="20"
-                               value="{{ old('postal_code', $savedAddress?->postal_code) }}" required>
-                    </div>
+                    @if (! empty($isBuyNow))
+                        <input type="hidden" name="buy_now" value="1">
+                    @endif
+                    @include('partials.ph-address-fields', ['prefix' => 'chk', 'savedAddress' => $savedAddress])
 
                     <fieldset class="payment-methods">
                         <legend>Payment method</legend>
