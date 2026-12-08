@@ -1,0 +1,323 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Address;
+use App\Models\CartItem;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OrderStatusLog;
+use App\Models\Payment;
+use App\Models\ProductVariant;
+use App\Models\Setting;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class CheckoutOrderController extends Controller
+{
+    public function showCheckout(): View
+    {
+        $userId = Auth::id();
+        $cartItems = CartItem::query()
+            ->with(['variant.product'])
+            ->where('user_id', $userId)
+            ->orderBy('id')
+            ->get();
+
+        $items = $cartItems->map(function (CartItem $item) {
+            $unitPrice = (float) ($item->variant?->price ?? 0);
+            $lineTotal = round($unitPrice * $item->quantity, 2);
+
+            return [
+                'variant_id' => $item->variant_id,
+                'product_name' => $item->variant?->product?->name ?? 'Unavailable product',
+                'size' => $item->variant?->size ?: 'Default size',
+                'color' => $item->variant?->color ?: 'Default color',
+                'unit_price' => $unitPrice,
+                'quantity' => $item->quantity,
+                'line_total' => $lineTotal,
+            ];
+        });
+
+        $savedAddress = Address::query()
+            ->where('user_id', $userId)
+            ->orderByDesc('is_default')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $settings = Setting::current();
+
+        return view('store.checkout', [
+            'items' => $items,
+            'total' => round((float) $items->sum('line_total'), 2),
+            'savedAddress' => $savedAddress,
+            'settings' => $settings,
+        ]);
+    }
+
+    public function placeOrder(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'recipient_name' => ['required', 'string', 'max:100'],
+            'recipient_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+            'street_address' => ['required', 'string', 'max:255'],
+            'barangay' => ['required', 'string', 'max:100'],
+            'city' => ['required', 'string', 'max:100'],
+            'province' => ['required', 'string', 'max:100'],
+            'postal_code' => ['required', 'string', 'max:20'],
+            'payment_method' => ['required', Rule::in(['cod', 'gcash', 'card'])],
+            'reference_number' => ['nullable', 'string', 'max:255'],
+        ], [
+            'recipient_phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+        ]);
+
+        $paymentMethod = $validated['payment_method'];
+        $referenceNumber = isset($validated['reference_number']) ? trim($validated['reference_number']) : null;
+        $paymentStatus = 'unpaid';
+
+        if ($paymentMethod === 'gcash') {
+            if (! $referenceNumber) {
+                return back()->withInput()->withErrors([
+                    'reference_number' => 'A GCash reference number is required.',
+                ]);
+            }
+        } elseif ($paymentMethod === 'card') {
+            $paymentStatus = 'paid';
+            $referenceNumber = 'SIMULATED';
+        } else {
+            $referenceNumber = null;
+        }
+
+        $userId = Auth::id();
+
+        $order = DB::transaction(function () use ($validated, $paymentMethod, $paymentStatus, $referenceNumber, $userId) {
+            $settings = Setting::current();
+            $enabledMap = [
+                'cod' => (bool) $settings->payment_cod_enabled,
+                'gcash' => (bool) $settings->payment_gcash_enabled,
+                'card' => (bool) $settings->payment_card_enabled,
+            ];
+
+            if (! ($enabledMap[$paymentMethod] ?? false)) {
+                throw ValidationException::withMessages([
+                    'payment_method' => 'The selected payment method is currently disabled.',
+                ]);
+            }
+
+            $cartItems = CartItem::query()
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->get();
+
+            if ($cartItems->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'checkout' => 'Your cart is empty.',
+                ]);
+            }
+
+            $existingDefault = Address::query()
+                ->where('user_id', $userId)
+                ->orderByDesc('is_default')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            $addressPayload = [
+                'recipient_name' => trim($validated['recipient_name']),
+                'recipient_phone' => trim($validated['recipient_phone']),
+                'street_address' => trim($validated['street_address']),
+                'barangay' => trim($validated['barangay']),
+                'city' => trim($validated['city']),
+                'province' => trim($validated['province']),
+                'postal_code' => trim($validated['postal_code']),
+            ];
+
+            if ($existingDefault) {
+                $existingDefault->update($addressPayload);
+            } else {
+                Address::query()->create(array_merge($addressPayload, [
+                    'user_id' => $userId,
+                    'is_default' => true,
+                    'created_at' => now(),
+                ]));
+            }
+
+            $lineItems = [];
+            $totalCents = 0;
+
+            foreach ($cartItems as $cartItem) {
+                $variant = ProductVariant::query()
+                    ->where('id', $cartItem->variant_id)
+                    ->where('is_active', true)
+                    ->whereHas('product', fn ($q) => $q->where('is_active', true))
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $variant) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'A cart item is no longer available. Please review your cart.',
+                    ]);
+                }
+
+                if ($variant->stock < $cartItem->quantity) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'A cart item has insufficient stock. Update your cart and try again.',
+                    ]);
+                }
+
+                $unitCents = (int) round(((float) $variant->price) * 100);
+                $totalCents += $unitCents * $cartItem->quantity;
+
+                $lineItems[] = [
+                    'variant' => $variant,
+                    'quantity' => $cartItem->quantity,
+                    'unit_price' => $variant->price,
+                ];
+            }
+
+            $totalAmount = round($totalCents / 100, 2);
+            $shippingAddress = implode(', ', [
+                $addressPayload['street_address'],
+                $addressPayload['barangay'],
+                $addressPayload['city'],
+                $addressPayload['province'],
+                $addressPayload['postal_code'],
+            ]);
+
+            $order = Order::query()->create([
+                'user_id' => $userId,
+                'recipient_name' => $addressPayload['recipient_name'],
+                'recipient_phone' => $addressPayload['recipient_phone'],
+                'shipping_address' => $shippingAddress,
+                'status' => 'pending',
+                'total_amount' => $totalAmount,
+            ]);
+
+            foreach ($lineItems as $line) {
+                OrderItem::query()->create([
+                    'order_id' => $order->id,
+                    'variant_id' => $line['variant']->id,
+                    'quantity' => $line['quantity'],
+                    'unit_price' => $line['unit_price'],
+                ]);
+
+                $line['variant']->decrement('stock', $line['quantity']);
+            }
+
+            Payment::query()->create([
+                'order_id' => $order->id,
+                'method' => $paymentMethod,
+                'status' => $paymentStatus,
+                'reference_number' => $referenceNumber,
+                'amount' => $totalAmount,
+            ]);
+
+            OrderStatusLog::query()->create([
+                'order_id' => $order->id,
+                'changed_by' => $userId,
+                'old_status' => null,
+                'new_status' => 'pending',
+                'reason' => 'Order placed',
+                'created_at' => now(),
+            ]);
+
+            CartItem::query()->where('user_id', $userId)->delete();
+
+            return $order;
+        });
+
+        return redirect()
+            ->route('orders.index', ['order' => $order->id])
+            ->with('status', 'Order #'.$order->id.' placed! Total: ₱'.number_format((float) $order->total_amount, 2));
+    }
+
+    public function orders(Request $request): View
+    {
+        $orders = Order::query()
+            ->with(['latestPayment', 'items.variant.product'])
+            ->where('user_id', Auth::id())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $selectedOrder = null;
+        if ($orders->isNotEmpty()) {
+            $requestedId = (int) $request->query('order', 0);
+            $selectedOrder = $orders->firstWhere('id', $requestedId) ?? $orders->first();
+        }
+
+        return view('store.orders', [
+            'orders' => $orders,
+            'selectedOrder' => $selectedOrder,
+        ]);
+    }
+
+    public function cancelOrder(Request $request, Order $order): RedirectResponse
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $reason = ! empty(trim((string) ($validated['reason'] ?? '')))
+            ? trim((string) $validated['reason'])
+            : 'Cancelled by customer';
+
+        $userId = Auth::id();
+
+        DB::transaction(function () use ($order, $reason, $userId) {
+            $lockedOrder = Order::query()
+                ->where('id', $order->id)
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! in_array($lockedOrder->status, ['pending', 'confirmed'], true)) {
+                throw ValidationException::withMessages([
+                    'cancel' => 'Only pending or confirmed orders can be cancelled.',
+                ]);
+            }
+
+            $items = OrderItem::query()
+                ->where('order_id', $lockedOrder->id)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($items as $item) {
+                ProductVariant::query()
+                    ->where('id', $item->variant_id)
+                    ->increment('stock', $item->quantity);
+            }
+
+            $oldStatus = $lockedOrder->status;
+            $lockedOrder->update(['status' => 'cancelled']);
+
+            OrderStatusLog::query()->create([
+                'order_id' => $lockedOrder->id,
+                'changed_by' => $userId,
+                'old_status' => $oldStatus,
+                'new_status' => 'cancelled',
+                'reason' => $reason,
+                'created_at' => now(),
+            ]);
+
+            Payment::query()
+                ->where('order_id', $lockedOrder->id)
+                ->where('status', 'paid')
+                ->update(['status' => 'refund_pending']);
+        });
+
+        return redirect()
+            ->route('orders.index', ['order' => $order->id])
+            ->with('status', 'Order #'.$order->id.' has been cancelled.');
+    }
+}

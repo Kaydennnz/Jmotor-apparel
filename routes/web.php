@@ -1,0 +1,85 @@
+<?php
+
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CartController;
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\CheckoutOrderController;
+use App\Http\Controllers\StaffController;
+use Illuminate\Support\Facades\Route;
+
+// Legacy .html URL redirects
+Route::redirect('/index.html', '/');
+Route::redirect('/login.html', '/login');
+Route::redirect('/register.html', '/register');
+Route::redirect('/cart.html', '/cart');
+Route::redirect('/checkout.html', '/checkout');
+Route::redirect('/orders.html', '/orders');
+Route::redirect('/staff.html', '/staff');
+Route::redirect('/admin.html', '/admin');
+
+// Public Storefront (staff/admin redirected to their panels)
+Route::middleware('storefront.only')->group(function () {
+    Route::get('/', [CatalogController::class, 'index'])->name('catalog');
+});
+
+// Auth
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('active')->name('logout');
+
+Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+Route::post('/register/request-code', [AuthController::class, 'requestCode'])->name('register.request-code');
+Route::post('/register/verify-code', [AuthController::class, 'verifyCode'])->name('register.verify-code');
+Route::post('/register/reset', [AuthController::class, 'resetRegistrationPhone'])->name('register.reset');
+Route::post('/register', [AuthController::class, 'register'])->name('register.submit');
+
+// Customer Cart, Checkout & Orders
+Route::middleware('role:customer')->group(function () {
+    Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+    Route::post('/cart/items', [CartController::class, 'store'])->name('cart.items.store');
+    Route::patch('/cart/items/{variantId}', [CartController::class, 'update'])->whereNumber('variantId')->name('cart.items.update');
+    Route::delete('/cart/items/{variantId}', [CartController::class, 'destroy'])->whereNumber('variantId')->name('cart.items.destroy');
+
+    Route::get('/checkout', [CheckoutOrderController::class, 'showCheckout'])->name('checkout.show');
+    Route::post('/checkout', [CheckoutOrderController::class, 'placeOrder'])->name('checkout.place');
+
+    Route::get('/orders', [CheckoutOrderController::class, 'orders'])->name('orders.index');
+    Route::post('/orders/{order}/cancel', [CheckoutOrderController::class, 'cancelOrder'])->name('orders.cancel');
+});
+
+// Staff & Shared Order Actions (Staff + Admin)
+Route::middleware('role:staff,admin')->group(function () {
+    Route::get('/staff', [StaffController::class, 'orders'])->name('staff.orders');
+    Route::get('/staff/stock', [StaffController::class, 'stock'])->name('staff.stock');
+    Route::patch('/staff/variants/{variant}/stock', [StaffController::class, 'updateVariantStock'])->name('staff.variants.stock');
+
+    Route::post('/panel/orders/{order}/status', [StaffController::class, 'updateOrderStatus'])->name('panel.orders.status');
+    Route::post('/panel/orders/{order}/mark-paid', [StaffController::class, 'markPaid'])->name('panel.orders.mark-paid');
+    Route::post('/panel/orders/{order}/reject-payment', [StaffController::class, 'rejectPayment'])->name('panel.orders.reject-payment');
+    Route::post('/panel/orders/{order}/mark-refunded', [StaffController::class, 'markRefunded'])->name('panel.orders.mark-refunded');
+    Route::post('/panel/orders/{order}/cancel', [StaffController::class, 'cancelOrder'])->name('panel.orders.cancel');
+});
+
+// Admin Panel
+Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
+
+    Route::get('/products', [AdminController::class, 'products'])->name('products');
+    Route::post('/products', [AdminController::class, 'storeProduct'])->name('products.store');
+    Route::patch('/products/{product}', [AdminController::class, 'updateProduct'])->name('products.update');
+    Route::post('/products/{product}/variants', [AdminController::class, 'storeVariant'])->name('variants.store');
+    Route::patch('/variants/{variant}', [AdminController::class, 'updateVariant'])->name('variants.update');
+    Route::patch('/variants/{variant}/active', [AdminController::class, 'toggleVariantActive'])->name('variants.active');
+
+    Route::get('/staff', [AdminController::class, 'staff'])->name('staff');
+    Route::post('/staff', [AdminController::class, 'storeStaff'])->name('staff.store');
+    Route::patch('/staff/{user}/active', [AdminController::class, 'toggleStaffActive'])->name('staff.active');
+
+    Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
+    Route::get('/reports/export', [AdminController::class, 'exportReportsCsv'])->name('reports.export');
+
+    Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
+    Route::put('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+});

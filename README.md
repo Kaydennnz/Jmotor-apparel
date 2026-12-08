@@ -1,47 +1,55 @@
-# Jmotor Apparel
+# Jmotor Apparel (Laravel + PHP + MySQL)
 
-A motorcycle apparel e-commerce web application built with Node.js, Express 5, MySQL (`mysql2`), `express-session`, `bcryptjs`, and a vanilla HTML/CSS/JS frontend.
+A motorcycle apparel e-commerce web application built with **Laravel 13 (PHP 8.3)**, **Blade** server-rendered templates, and **MySQL 8** (`motorshop`).
 
 ## Prerequisites
 
-- Node.js (v18+ recommended)
-- MySQL Server running locally
+- PHP 8.3+ (with `pdo_mysql`, `mbstring`, `openssl`, `curl`, `fileinfo`, `zip`)
+- Composer 2.x
+- MySQL Server 8.0+ running locally
 
 ## Setup
 
-1. Install dependencies:
+1. Install PHP dependencies:
 
    ```bash
-   npm install
+   composer install
    ```
 
-2. Create your environment file from `.env.example`:
+2. Create your `.env` file from `.env.example` and set your MySQL credentials:
 
    ```bash
    cp .env.example .env
+   php artisan key:generate
    ```
 
-   Update `.env` with your MySQL password (`DB_PASSWORD`) and a secure `SESSION_SECRET`. Keep `OTP_MODE=demo` for local testing so verification codes are returned in the registration response.
+   Update `DB_DATABASE=motorshop`, `DB_USERNAME`, and `DB_PASSWORD` in `.env`. Keep `OTP_MODE=demo` for local testing so registration OTP codes are displayed on the verification step.
 
-3. Initialize and seed the `motorshop` database (warning: drops and recreates `motorshop`):
+3. Run migrations and seed the `motorshop` database (categories, 12 products, 62 variants, default shop settings, and demo accounts):
 
    ```bash
-   npm run setup
+   php artisan migrate:fresh --seed
    ```
 
-4. Start the development server:
+4. Start the Laravel development server:
 
    ```bash
-   npm run dev
+   php artisan serve
    ```
 
-5. Open `http://localhost:3000` in your browser.
+5. Open `http://localhost:8000` in your browser.
 
 ## Demo Accounts
 
-| Role  | Phone         | Password     |
-| ----- | ------------- | ------------ |
-| Admin | `09000000001` | `Admin@12345` |
-| Staff | `09000000002` | `Staff@12345` |
+| Role  | Phone         | Password      | Panel URL |
+| ----- | ------------- | ------------- | --------- |
+| Admin | `09000000001` | `Admin@12345` | `/admin`  |
+| Staff | `09000000002` | `Staff@12345` | `/staff`  |
 
-Customers can register a new account from `/register.html` using any valid `09XXXXXXXXX` phone number.
+Customers can register a new account from `/register` using any valid `09XXXXXXXXX` Philippine mobile number.
+
+## Running Tests
+
+```bash
+php artisan test
+```

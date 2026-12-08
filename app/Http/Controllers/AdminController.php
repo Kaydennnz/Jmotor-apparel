@@ -1,0 +1,671 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Category;
+use App\Models\Order;
+use App\Models\OrderStatusLog;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Setting;
+use App\Models\StockLog;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class AdminController extends Controller
+{
+    private const ORDER_STATUSES = [
+        'pending',
+        'confirmed',
+        'packed',
+        'shipped',
+        'delivered',
+        'cancelled',
+    ];
+
+    public function dashboard(): View
+    {
+        $settings = Setting::current();
+        $threshold = (int) $settings->low_stock_threshold;
+
+        $nowManila = Carbon::now('Asia/Manila');
+        $todayStart = $nowManila->copy()->startOfDay();
+        $todayEnd = $nowManila->copy()->endOfDay();
+        $thirtyDaysStart = $nowManila->copy()->subDays(29)->startOfDay();
+
+        $ordersToday = Order::query()
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->count();
+
+        $deliveredSub = DB::table('order_status_logs')
+            ->select('order_id', DB::raw('MAX(created_at) as delivered_at'))
+            ->where('new_status', 'delivered')
+            ->groupBy('order_id');
+
+        $salesToday = (float) DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($join) => $join->on('dl.order_id', '=', 'o.id'))
+            ->where('o.status', 'delivered')
+            ->whereBetween('dl.delivered_at', [$todayStart, $todayEnd])
+            ->sum('o.total_amount');
+
+        $pendingOrders = Order::query()->where('status', 'pending')->count();
+        $refundsPending = Payment::query()->where('status', 'refund_pending')->count();
+        $lowStockCount = ProductVariant::query()->where('stock', '<', $threshold)->count();
+
+        $delivered30Rows = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($join) => $join->on('dl.order_id', '=', 'o.id'))
+            ->where('o.status', 'delivered')
+            ->whereBetween('dl.delivered_at', [$thirtyDaysStart, $todayEnd])
+            ->select('o.total_amount', 'dl.delivered_at')
+            ->get();
+
+        $salesByDay = [];
+        foreach ($delivered30Rows as $row) {
+            $dayKey = Carbon::parse($row->delivered_at)->timezone('Asia/Manila')->format('Y-m-d');
+            $salesByDay[$dayKey] = ($salesByDay[$dayKey] ?? 0.0) + (float) $row->total_amount;
+        }
+
+        $dailySales30 = [];
+        for ($i = -29; $i <= 0; $i++) {
+            $day = $nowManila->copy()->addDays($i)->format('Y-m-d');
+            $dailySales30[] = [
+                'date' => $day,
+                'sales' => round($salesByDay[$day] ?? 0.0, 2),
+            ];
+        }
+        $dailySales7 = array_slice($dailySales30, -7);
+
+        $orderLogs = OrderStatusLog::query()
+            ->with('changedByUser')
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (OrderStatusLog $log) => [
+                'type' => 'order',
+                'order_id' => $log->order_id,
+                'old_status' => $log->old_status,
+                'new_status' => $log->new_status,
+                'reason' => $log->reason,
+                'changed_by_name' => $log->changedByUser?->display_name ?? 'System',
+                'created_at' => $log->created_at,
+            ]);
+
+        $stockLogs = StockLog::query()
+            ->with(['changedByUser', 'variant.product'])
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (StockLog $log) => [
+                'type' => 'stock',
+                'product_name' => $log->variant?->product?->name ?? 'Product',
+                'size' => $log->variant?->size,
+                'color' => $log->variant?->color,
+                'old_stock' => $log->old_stock,
+                'new_stock' => $log->new_stock,
+                'reason' => $log->reason,
+                'changed_by_name' => $log->changedByUser?->display_name ?? 'System',
+                'created_at' => $log->created_at,
+            ]);
+
+        $activityFeed = $orderLogs
+            ->concat($stockLogs)
+            ->sortByDesc(fn (array $item) => $item['created_at']?->getTimestamp() ?? 0)
+            ->take(10)
+            ->values();
+
+        $lowStockVariants = ProductVariant::query()
+            ->with('product')
+            ->where('stock', '<', $threshold)
+            ->orderBy('stock')
+            ->orderBy('id')
+            ->limit(10)
+            ->get();
+
+        $recentOrders = Order::query()
+            ->with(['user', 'latestPayment'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        return view('admin.dashboard', [
+            'threshold' => $threshold,
+            'cards' => [
+                'salesToday' => $salesToday,
+                'ordersToday' => $ordersToday,
+                'pendingOrders' => $pendingOrders,
+                'refundsPending' => $refundsPending,
+                'lowStockCount' => $lowStockCount,
+            ],
+            'dailySales7' => $dailySales7,
+            'dailySales30' => $dailySales30,
+            'activityFeed' => $activityFeed,
+            'lowStockVariants' => $lowStockVariants,
+            'recentOrders' => $recentOrders,
+        ]);
+    }
+
+    public function orders(Request $request, StaffController $staffController): View
+    {
+        return $staffController->renderOrdersView($request, 'admin');
+    }
+
+    public function products(Request $request): View
+    {
+        $categories = Category::query()->orderBy('name')->get();
+        $q = trim((string) $request->query('q', ''));
+        $categoryId = $request->filled('category') && ctype_digit((string) $request->query('category'))
+            ? (int) $request->query('category')
+            : null;
+
+        $query = Product::query()
+            ->with(['category', 'variants' => fn ($v) => $v->orderBy('id')])
+            ->orderBy('id');
+
+        if ($categoryId) {
+            $query->where('category_id', $categoryId);
+        }
+        if ($q !== '') {
+            $query->where('name', 'like', '%'.$q.'%');
+        }
+
+        $products = $query->paginate(10)->withQueryString();
+
+        return view('admin.products', [
+            'products' => $products,
+            'categories' => $categories,
+            'q' => $q,
+            'categoryId' => $categoryId,
+        ]);
+    }
+
+    public function storeProduct(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'description' => ['nullable', 'string'],
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'variants' => ['required', 'array', 'min:1'],
+            'variants.*.size' => ['nullable', 'string', 'max:30'],
+            'variants.*.color' => ['nullable', 'string', 'max:50'],
+            'variants.*.price' => ['required', 'numeric', 'min:1'],
+            'variants.*.stock' => ['required', 'integer', 'min:0'],
+        ]);
+
+        try {
+            DB::transaction(function () use ($validated) {
+                $product = Product::query()->create([
+                    'category_id' => (int) $validated['category_id'],
+                    'name' => trim($validated['name']),
+                    'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                        ? trim($validated['description'])
+                        : null,
+                    'is_active' => true,
+                ]);
+
+                foreach ($validated['variants'] as $variant) {
+                    ProductVariant::query()->create([
+                        'product_id' => $product->id,
+                        'sku' => 'ADM-'.$product->id.'-'.Str::lower(Str::random(16)),
+                        'size' => isset($variant['size']) && trim((string) $variant['size']) !== '' ? trim((string) $variant['size']) : null,
+                        'color' => isset($variant['color']) && trim((string) $variant['color']) !== '' ? trim((string) $variant['color']) : null,
+                        'price' => $variant['price'],
+                        'stock' => (int) $variant['stock'],
+                        'is_active' => true,
+                    ]);
+                }
+            });
+        } catch (QueryException $e) {
+            return back()->withInput()->withErrors([
+                'product' => 'A variant with the same size and color already exists on this product.',
+            ]);
+        }
+
+        return redirect()->route('admin.products')->with('status', 'Product created.');
+    }
+
+    public function updateProduct(Request $request, Product $product): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'description' => ['nullable', 'string'],
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $product->update([
+            'name' => trim($validated['name']),
+            'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                ? trim($validated['description'])
+                : null,
+            'category_id' => (int) $validated['category_id'],
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        return back()->with('status', 'Product updated.');
+    }
+
+    public function storeVariant(Request $request, Product $product): RedirectResponse
+    {
+        $validated = $request->validate([
+            'size' => ['nullable', 'string', 'max:30'],
+            'color' => ['nullable', 'string', 'max:50'],
+            'price' => ['required', 'numeric', 'min:1'],
+            'stock' => ['required', 'integer', 'min:0'],
+        ]);
+
+        try {
+            ProductVariant::query()->create([
+                'product_id' => $product->id,
+                'sku' => 'ADM-'.$product->id.'-'.Str::lower(Str::random(16)),
+                'size' => isset($validated['size']) && trim((string) $validated['size']) !== '' ? trim((string) $validated['size']) : null,
+                'color' => isset($validated['color']) && trim((string) $validated['color']) !== '' ? trim((string) $validated['color']) : null,
+                'price' => $validated['price'],
+                'stock' => (int) $validated['stock'],
+                'is_active' => true,
+            ]);
+        } catch (QueryException $e) {
+            return back()->withInput()->withErrors([
+                'variant' => 'A variant with the same size and color already exists for this product.',
+            ]);
+        }
+
+        return back()->with('status', 'Variant added to '.$product->name.'.');
+    }
+
+    public function updateVariant(Request $request, ProductVariant $variant): RedirectResponse
+    {
+        $validated = $request->validate([
+            'size' => ['nullable', 'string', 'max:30'],
+            'color' => ['nullable', 'string', 'max:50'],
+            'price' => ['required', 'numeric', 'min:1'],
+            'stock' => ['required', 'integer', 'min:0'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $userId = Auth::id();
+
+        try {
+            DB::transaction(function () use ($variant, $validated, $userId) {
+                $locked = ProductVariant::query()->where('id', $variant->id)->lockForUpdate()->firstOrFail();
+                $oldStock = (int) $locked->stock;
+                $newStock = (int) $validated['stock'];
+                $stockChanged = $newStock !== $oldStock;
+                $reason = trim((string) ($validated['reason'] ?? ''));
+
+                if ($stockChanged && $reason === '') {
+                    throw ValidationException::withMessages([
+                        'reason' => 'A stock change reason is required whenever stock is modified.',
+                    ]);
+                }
+
+                $locked->update([
+                    'size' => isset($validated['size']) && trim((string) $validated['size']) !== '' ? trim((string) $validated['size']) : null,
+                    'color' => isset($validated['color']) && trim((string) $validated['color']) !== '' ? trim((string) $validated['color']) : null,
+                    'price' => $validated['price'],
+                    'stock' => $newStock,
+                ]);
+
+                if ($stockChanged) {
+                    StockLog::query()->create([
+                        'variant_id' => $locked->id,
+                        'changed_by' => $userId,
+                        'old_stock' => $oldStock,
+                        'new_stock' => $newStock,
+                        'reason' => $reason,
+                        'created_at' => now(),
+                    ]);
+                }
+            });
+        } catch (QueryException $e) {
+            return back()->withErrors([
+                'variant' => 'A variant with the same size and color already exists for this product.',
+            ]);
+        }
+
+        return back()->with('status', 'Variant #'.$variant->id.' updated.');
+    }
+
+    public function toggleVariantActive(Request $request, ProductVariant $variant): RedirectResponse
+    {
+        $nextActive = $request->boolean('active');
+        $variant->update(['is_active' => $nextActive]);
+
+        return back()->with('status', $nextActive ? 'Variant reactivated.' : 'Variant deactivated.');
+    }
+
+    public function staff(): View
+    {
+        $staff = User::query()
+            ->where('role', 'staff')
+            ->orderBy('display_name')
+            ->orderBy('id')
+            ->get();
+
+        return view('admin.staff', [
+            'staff' => $staff,
+        ]);
+    }
+
+    public function storeStaff(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'display_name' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
+            'password' => ['required', 'string', 'min:8'],
+        ], [
+            'phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'phone.unique' => 'Phone number is already registered.',
+        ]);
+
+        User::query()->create([
+            'phone' => $validated['phone'],
+            'password_hash' => $validated['password'],
+            'display_name' => trim($validated['display_name']),
+            'role' => 'staff',
+            'phone_verified' => true,
+            'is_active' => true,
+        ]);
+
+        return redirect()->route('admin.staff')->with('status', 'Staff account created.');
+    }
+
+    public function toggleStaffActive(Request $request, User $user): RedirectResponse
+    {
+        $nextActive = $request->boolean('active');
+
+        if ($user->id === Auth::id() && ! $nextActive) {
+            return back()->withErrors(['staff' => 'You cannot deactivate your own account.']);
+        }
+
+        DB::transaction(function () use ($user, $nextActive) {
+            $locked = User::query()->where('id', $user->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->role === 'admin' && ! $nextActive) {
+                $otherAdmins = User::query()
+                    ->where('role', 'admin')
+                    ->where('is_active', true)
+                    ->where('id', '!=', $locked->id)
+                    ->count();
+
+                if ($otherAdmins < 1) {
+                    throw ValidationException::withMessages([
+                        'staff' => 'At least one active admin must remain.',
+                    ]);
+                }
+            }
+
+            $locked->update(['is_active' => $nextActive]);
+        });
+
+        return back()->with('status', $nextActive ? 'Staff account reactivated.' : 'Staff account deactivated.');
+    }
+
+    public function reports(Request $request): View
+    {
+        [$range, $startDate, $endDate, $bounds] = $this->resolveReportBounds($request);
+
+        $deliveredSub = DB::table('order_status_logs')
+            ->select('order_id', DB::raw('MAX(created_at) as delivered_at'))
+            ->where('new_status', 'delivered')
+            ->groupBy('order_id');
+
+        $applyDeliveredBounds = function ($query) use ($bounds) {
+            $query->where('o.status', 'delivered');
+            if ($bounds) {
+                $query->whereBetween('dl.delivered_at', $bounds);
+            }
+        };
+
+        $totalsQuery = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
+            ->join('order_items as oi', 'oi.order_id', '=', 'o.id');
+        $applyDeliveredBounds($totalsQuery);
+        $totals = $totalsQuery->selectRaw('
+            COUNT(DISTINCT o.id) as delivered_orders,
+            COALESCE(SUM(oi.quantity), 0) as total_units,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) as total_sales
+        ')->first();
+
+        $countsQuery = DB::table('orders');
+        if ($bounds) {
+            $countsQuery->whereBetween('created_at', $bounds);
+        }
+        $rawCounts = $countsQuery
+            ->select('status', DB::raw('COUNT(*) as cnt'))
+            ->groupBy('status')
+            ->pluck('cnt', 'status');
+
+        $orderCounts = collect(self::ORDER_STATUSES)->map(fn (string $st) => [
+            'status' => $st,
+            'count' => (int) ($rawCounts[$st] ?? 0),
+        ]);
+
+        $byCategoryQuery = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
+            ->join('order_items as oi', 'oi.order_id', '=', 'o.id')
+            ->join('product_variants as pv', 'pv.id', '=', 'oi.variant_id')
+            ->join('products as p', 'p.id', '=', 'pv.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id');
+        $applyDeliveredBounds($byCategoryQuery);
+        $byCategory = $byCategoryQuery
+            ->groupBy('c.id', 'c.name')
+            ->selectRaw('c.id, c.name, COALESCE(SUM(oi.quantity), 0) as units_sold, COALESCE(SUM(oi.quantity * oi.unit_price), 0) as revenue')
+            ->orderByDesc('revenue')
+            ->orderBy('c.name')
+            ->get();
+
+        $latestPaySub = DB::table('payments as pm1')
+            ->select('pm1.order_id', 'pm1.method')
+            ->whereRaw('pm1.id = (SELECT MAX(pm2.id) FROM payments as pm2 WHERE pm2.order_id = pm1.order_id)');
+
+        $byPaymentQuery = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
+            ->join('order_items as oi', 'oi.order_id', '=', 'o.id')
+            ->leftJoinSub($latestPaySub, 'lp', fn ($j) => $j->on('lp.order_id', '=', 'o.id'));
+        $applyDeliveredBounds($byPaymentQuery);
+        $byPaymentMethod = $byPaymentQuery
+            ->groupBy(DB::raw("COALESCE(lp.method, 'unknown')"))
+            ->selectRaw("COALESCE(lp.method, 'unknown') as method, COUNT(DISTINCT o.id) as order_count, COALESCE(SUM(oi.quantity * oi.unit_price), 0) as revenue")
+            ->orderByDesc('revenue')
+            ->get();
+
+        $byProductQuery = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
+            ->join('order_items as oi', 'oi.order_id', '=', 'o.id')
+            ->join('product_variants as pv', 'pv.id', '=', 'oi.variant_id')
+            ->join('products as p', 'p.id', '=', 'pv.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id');
+        $applyDeliveredBounds($byProductQuery);
+        $byProduct = $byProductQuery
+            ->groupBy('p.id', 'p.name', 'c.name')
+            ->selectRaw('p.id, p.name as product_name, c.name as category_name, COALESCE(SUM(oi.quantity), 0) as units_sold, COALESCE(SUM(oi.quantity * oi.unit_price), 0) as revenue')
+            ->orderByDesc('revenue')
+            ->orderByDesc('units_sold')
+            ->orderBy('p.name')
+            ->get();
+
+        $byVariantQuery = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
+            ->join('order_items as oi', 'oi.order_id', '=', 'o.id')
+            ->join('product_variants as pv', 'pv.id', '=', 'oi.variant_id')
+            ->join('products as p', 'p.id', '=', 'pv.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id');
+        $applyDeliveredBounds($byVariantQuery);
+        $byVariant = $byVariantQuery
+            ->groupBy('pv.id', 'p.id', 'p.name', 'pv.size', 'pv.color', 'c.name')
+            ->selectRaw('pv.id as variant_id, p.name as product_name, pv.size, pv.color, c.name as category_name, COALESCE(SUM(oi.quantity), 0) as units_sold, COALESCE(SUM(oi.quantity * oi.unit_price), 0) as revenue')
+            ->orderByDesc('revenue')
+            ->orderByDesc('units_sold')
+            ->orderBy('p.name')
+            ->orderBy('pv.id')
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('admin.reports', [
+            'range' => $range,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'totalSales' => (float) ($totals->total_sales ?? 0),
+            'totalUnits' => (int) ($totals->total_units ?? 0),
+            'deliveredOrderCount' => (int) ($totals->delivered_orders ?? 0),
+            'orderCounts' => $orderCounts,
+            'byCategory' => $byCategory,
+            'byPaymentMethod' => $byPaymentMethod,
+            'byProduct' => $byProduct,
+            'byVariant' => $byVariant,
+        ]);
+    }
+
+    public function exportReportsCsv(Request $request): StreamedResponse
+    {
+        [$range, , , $bounds] = $this->resolveReportBounds($request);
+
+        $deliveredSub = DB::table('order_status_logs')
+            ->select('order_id', DB::raw('MAX(created_at) as delivered_at'))
+            ->where('new_status', 'delivered')
+            ->groupBy('order_id');
+
+        $query = DB::table('orders as o')
+            ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
+            ->join('order_items as oi', 'oi.order_id', '=', 'o.id')
+            ->join('product_variants as pv', 'pv.id', '=', 'oi.variant_id')
+            ->join('products as p', 'p.id', '=', 'pv.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id')
+            ->where('o.status', 'delivered');
+
+        if ($bounds) {
+            $query->whereBetween('dl.delivered_at', $bounds);
+        }
+
+        $rows = $query
+            ->groupBy('pv.id', 'p.name', 'pv.size', 'pv.color', 'c.name')
+            ->selectRaw('p.name as product_name, pv.size, pv.color, c.name as category_name, COALESCE(SUM(oi.quantity), 0) as units_sold, COALESCE(SUM(oi.quantity * oi.unit_price), 0) as revenue')
+            ->orderByDesc('revenue')
+            ->orderByDesc('units_sold')
+            ->orderBy('p.name')
+            ->orderBy('pv.id')
+            ->get();
+
+        $filename = "jmotor-sales-report-{$range}.csv";
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Rank', 'Product', 'Variant', 'Category', 'Units Sold', 'Revenue']);
+
+            foreach ($rows as $idx => $row) {
+                $variantLabel = ($row->size ?: 'Default size').' / '.($row->color ?: 'Default color');
+                fputcsv($out, [
+                    $idx + 1,
+                    $this->safeCsvCell($row->product_name),
+                    $this->safeCsvCell($variantLabel),
+                    $this->safeCsvCell($row->category_name),
+                    (int) $row->units_sold,
+                    number_format((float) $row->revenue, 2, '.', ''),
+                ]);
+            }
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=utf-8',
+        ]);
+    }
+
+    public function settings(): View
+    {
+        return view('admin.settings', [
+            'settings' => Setting::current(),
+        ]);
+    }
+
+    public function updateSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shop_name' => ['required', 'string', 'max:150'],
+            'contact_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+            'address' => ['required', 'string', 'max:255'],
+            'gcash_name' => ['required', 'string', 'max:100'],
+            'gcash_number' => ['required', 'string', 'regex:/^09\d{9}$/'],
+            'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ], [
+            'contact_phone.regex' => 'Contact phone must be an 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'gcash_number.regex' => 'GCash number must be an 11-digit Philippine mobile number (09XXXXXXXXX).',
+        ]);
+
+        Setting::query()->updateOrCreate(
+            ['id' => 1],
+            [
+                'shop_name' => trim($validated['shop_name']),
+                'contact_phone' => trim($validated['contact_phone']),
+                'address' => trim($validated['address']),
+                'gcash_name' => trim($validated['gcash_name']),
+                'gcash_number' => trim($validated['gcash_number']),
+                'low_stock_threshold' => (int) $validated['low_stock_threshold'],
+                'payment_cod_enabled' => $request->boolean('payment_cod_enabled'),
+                'payment_gcash_enabled' => $request->boolean('payment_gcash_enabled'),
+                'payment_card_enabled' => $request->boolean('payment_card_enabled'),
+            ]
+        );
+
+        return redirect()->route('admin.settings')->with('status', 'Shop settings updated.');
+    }
+
+    /**
+     * @return array{0: string, 1: ?string, 2: ?string, 3: ?array{0: Carbon, 1: Carbon}}
+     */
+    private function resolveReportBounds(Request $request): array
+    {
+        $range = (string) $request->query('range', 'all');
+        if (! in_array($range, ['all', 'today', '7d', '30d', 'custom'], true)) {
+            $range = 'all';
+        }
+
+        $nowManila = Carbon::now('Asia/Manila');
+        $startDate = null;
+        $endDate = null;
+        $bounds = null;
+
+        if ($range === 'today') {
+            $bounds = [$nowManila->copy()->startOfDay(), $nowManila->copy()->endOfDay()];
+        } elseif ($range === '7d') {
+            $bounds = [$nowManila->copy()->subDays(6)->startOfDay(), $nowManila->copy()->endOfDay()];
+        } elseif ($range === '30d') {
+            $bounds = [$nowManila->copy()->subDays(29)->startOfDay(), $nowManila->copy()->endOfDay()];
+        } elseif ($range === 'custom') {
+            $validated = $request->validate([
+                'start_date' => ['required', 'date_format:Y-m-d'],
+                'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            ]);
+            $startDate = $validated['start_date'];
+            $endDate = $validated['end_date'];
+            $bounds = [
+                Carbon::createFromFormat('Y-m-d', $startDate, 'Asia/Manila')->startOfDay(),
+                Carbon::createFromFormat('Y-m-d', $endDate, 'Asia/Manila')->endOfDay(),
+            ];
+        }
+
+        return [$range, $startDate, $endDate, $bounds];
+    }
+
+    private function safeCsvCell(string $value): string
+    {
+        if (preg_match('/^[=+\-@]/', $value)) {
+            return "'".$value;
+        }
+
+        return $value;
+    }
+}
