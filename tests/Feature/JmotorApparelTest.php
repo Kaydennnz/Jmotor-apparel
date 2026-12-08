@@ -399,7 +399,7 @@ class JmotorApparelTest extends TestCase
         $this->actingAs($customer)
             ->get('/checkout?buy_now=1')
             ->assertOk()
-            ->assertSee('PSGC API');
+            ->assertSee('Province / Metro Area');
 
         $this->actingAs($customer)
             ->post('/checkout', [

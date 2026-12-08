@@ -28,7 +28,7 @@
 
     <div class="admin-form-grid">
         <div class="ui-field">
-            <label for="{{ $addrPrefix }}-province">Province / Metro Area <small class="addr-api-badge">(PSGC API)</small></label>
+            <label for="{{ $addrPrefix }}-province">Province / Metro Area</label>
             <select id="{{ $addrPrefix }}-province-select" class="ph-select" aria-label="Select Province or Metro Area">
                 <option value="">Loading provinces...</option>
             </select>
@@ -131,11 +131,15 @@
 
             const areas = [
                 { code: 'NCR', name: 'Metro Manila (NCR)', type: 'ncr', cities: ncrCities },
-                { code: 'ZAMBOANGA_HUC', name: 'Zamboanga City (Independent City)', type: 'huc', cities: zamboangaCities.filter(c => c.name.toLowerCase().includes('zamboanga city')) },
                 ...provinces
                     .sort((a, b) => a.name.localeCompare(b.name))
                     .map(p => ({ code: p.code, name: p.name, type: 'province' })),
             ];
+
+            function formatCityName(name) {
+                if (/^city of zamboanga$/i.test(name)) return 'Zamboanga City';
+                return name;
+            }
 
             provSelect.replaceChildren(new Option('Select province / metro area', ''));
             areas.forEach(a => {
@@ -162,12 +166,19 @@
                     cities = area.cities;
                 } else {
                     cities = await fetch(`${API}/provinces/${areaOpt.dataset.code}/cities-municipalities.json`).then(r => r.json());
+                    if (areaOpt.value.toLowerCase() === 'zamboanga del sur') {
+                        const zc = zamboangaCities.filter(c => c.name.toLowerCase().includes('zamboanga'));
+                        zc.forEach(item => {
+                            if (!cities.some(c => c.code === item.code)) cities.push(item);
+                        });
+                    }
                 }
-                cities.sort((a, b) => a.name.localeCompare(b.name));
+                cities.sort((a, b) => formatCityName(a.name).localeCompare(formatCityName(b.name)));
 
                 citySelect.replaceChildren(new Option('Select city / municipality', ''));
                 cities.forEach(c => {
-                    const opt = new Option(c.name, c.name);
+                    const label = formatCityName(c.name);
+                    const opt = new Option(label, label);
                     opt.dataset.code = c.code;
                     citySelect.append(opt);
                 });

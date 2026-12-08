@@ -307,8 +307,8 @@ class CheckoutOrderController extends Controller
         }
 
         return redirect()
-            ->route('orders.index', ['order' => $order->id])
-            ->with('status', 'Order #'.$order->id.' placed! Total: ₱'.number_format((float) $order->total_amount, 2));
+            ->route('orders.index')
+            ->with('status', 'Order placed! Total: ₱'.number_format((float) $order->total_amount, 2));
     }
 
     public function orders(Request $request): View
