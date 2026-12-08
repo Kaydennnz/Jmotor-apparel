@@ -9,7 +9,8 @@
     </div>
 
     <div class="panel-card">
-        <form method="POST" action="{{ route('admin.settings.update') }}" class="panel-form">
+        <form method="POST" action="{{ route('admin.settings.update') }}" class="panel-form"
+              data-confirm="Save shop, payment method, and threshold settings?">
             @csrf
             @method('PUT')
 

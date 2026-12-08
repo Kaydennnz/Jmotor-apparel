@@ -37,7 +37,9 @@
                         <td>₱{{ number_format((float) $variant->price, 2) }}</td>
                         <td><strong>{{ $variant->stock }}</strong></td>
                         <td>
-                            <form method="POST" action="{{ route('staff.variants.stock', $variant) }}" class="inline-action-form">
+                            <form method="POST" action="{{ route('staff.variants.stock', $variant) }}"
+                                  class="inline-action-form"
+                                  data-confirm="Update stock for {{ $variant->product?->name }}?">
                                 @csrf
                                 @method('PATCH')
                                 <input type="number" name="stock" min="0" step="1" value="{{ $variant->stock }}" required

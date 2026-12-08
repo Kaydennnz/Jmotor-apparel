@@ -70,7 +70,7 @@
                     <strong>{{ auth()->user()->display_name }}</strong>
                     <span class="panel-user-role">{{ auth()->user()->role }}</span>
                 </div>
-                <form method="POST" action="{{ route('logout') }}">
+                <form method="POST" action="{{ route('logout') }}" data-confirm="Are you sure you want to log out?">
                     @csrf
                     <button type="submit" class="panel-logout-btn">Logout</button>
                 </form>
@@ -100,19 +100,71 @@
         </div>
     </div>
 
+    <dialog id="global-confirm-dialog" class="ui-dialog" aria-labelledby="confirm-dialog-title">
+        <div class="ui-dialog-header">
+            <h2 id="confirm-dialog-title" class="ui-dialog-title">Please confirm</h2>
+            <button type="button" class="ui-dialog-close" id="confirm-dialog-close" aria-label="Close">×</button>
+        </div>
+        <div class="ui-dialog-body">
+            <p id="confirm-dialog-message" style="margin: 0; color: #354239; line-height: 1.5;"></p>
+        </div>
+        <div class="ui-dialog-footer">
+            <button type="button" class="secondary-button ui-btn" id="confirm-dialog-cancel">Cancel</button>
+            <button type="button" class="add-button ui-btn" id="confirm-dialog-ok">Confirm</button>
+        </div>
+    </dialog>
+
     <script>
     (() => {
         const toggle = document.getElementById('sidebar-toggle');
         const sidebar = document.getElementById('panel-sidebar');
         const backdrop = document.getElementById('panel-backdrop');
-        if (!toggle || !sidebar || !backdrop) return;
-        function setOpen(open) {
-            sidebar.classList.toggle('is-open', open);
-            backdrop.hidden = !open;
-            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (toggle && sidebar && backdrop) {
+            function setOpen(open) {
+                sidebar.classList.toggle('is-open', open);
+                backdrop.hidden = !open;
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+            toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('is-open')));
+            backdrop.addEventListener('click', () => setOpen(false));
         }
-        toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('is-open')));
-        backdrop.addEventListener('click', () => setOpen(false));
+
+        const dialog = document.getElementById('global-confirm-dialog');
+        if (!dialog) return;
+        const msgEl = document.getElementById('confirm-dialog-message');
+        const okBtn = document.getElementById('confirm-dialog-ok');
+        const cancelBtn = document.getElementById('confirm-dialog-cancel');
+        const closeBtn = document.getElementById('confirm-dialog-close');
+        let pendingForm = null;
+
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement)) return;
+            const message = form.dataset.confirm;
+            if (!message || form.dataset.confirmed === 'true') return;
+            e.preventDefault();
+            pendingForm = form;
+            msgEl.textContent = message;
+            okBtn.className = form.dataset.confirmDanger === 'true' ? 'danger-button ui-btn' : 'add-button ui-btn';
+            dialog.showModal();
+        });
+
+        function closeModal() {
+            pendingForm = null;
+            dialog.close();
+        }
+
+        okBtn.addEventListener('click', () => {
+            if (!pendingForm) return closeModal();
+            const form = pendingForm;
+            form.dataset.confirmed = 'true';
+            pendingForm = null;
+            dialog.close();
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+        });
+
+        cancelBtn.addEventListener('click', closeModal);
+        closeBtn.addEventListener('click', closeModal);
     })();
     </script>
     @stack('scripts')

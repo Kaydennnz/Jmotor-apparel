@@ -138,7 +138,8 @@
 
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e0e4e0;">
                 @if ($nextTransition)
-                    <form method="POST" action="{{ route('panel.orders.status', $selectedOrder) }}">
+                    <form method="POST" action="{{ route('panel.orders.status', $selectedOrder) }}"
+                          data-confirm="Change Order #{{ $selectedOrder->id }} status to {{ $nextTransition[0] }}?">
                         @csrf
                         <input type="hidden" name="status" value="{{ $nextTransition[0] }}">
                         <button type="submit" class="add-button admin-small-button" style="width: auto;">
@@ -148,7 +149,8 @@
                 @endif
 
                 @if ($hasUnpaidGcash)
-                    <form method="POST" action="{{ route('panel.orders.mark-paid', $selectedOrder) }}">
+                    <form method="POST" action="{{ route('panel.orders.mark-paid', $selectedOrder) }}"
+                          data-confirm="Confirm that GCash payment for Order #{{ $selectedOrder->id }} is verified and paid?">
                         @csrf
                         <button type="submit" class="add-button admin-small-button" style="width: auto;">
                             Mark GCash paid
@@ -156,7 +158,9 @@
                     </form>
 
                     @if (in_array($selectedOrder->status, ['pending', 'confirmed'], true))
-                        <form method="POST" action="{{ route('panel.orders.reject-payment', $selectedOrder) }}" style="display: flex; gap: 6px; align-items: center;">
+                        <form method="POST" action="{{ route('panel.orders.reject-payment', $selectedOrder) }}"
+                              data-confirm="Reject GCash payment and cancel Order #{{ $selectedOrder->id }}?" data-confirm-danger="true"
+                              style="display: flex; gap: 6px; align-items: center;">
                             @csrf
                             <input type="text" name="reason" maxlength="500" placeholder="Rejection reason..." required
                                    style="min-height: 36px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 6px 10px;">
@@ -168,7 +172,8 @@
                 @endif
 
                 @if ($hasPendingRefund)
-                    <form method="POST" action="{{ route('panel.orders.mark-refunded', $selectedOrder) }}">
+                    <form method="POST" action="{{ route('panel.orders.mark-refunded', $selectedOrder) }}"
+                          data-confirm="Mark Order #{{ $selectedOrder->id }} as refunded?">
                         @csrf
                         <button type="submit" class="add-button admin-small-button" style="width: auto;">
                             Mark refunded
@@ -179,7 +184,8 @@
                 @if ($canCancel)
                     <form method="POST"
                           action="{{ route('panel.orders.cancel', $selectedOrder) }}"
-                          onsubmit="return confirm('Cancel Order #{{ $selectedOrder->id }} and restore stock?');"
+                          data-confirm="Cancel Order #{{ $selectedOrder->id }} and restore stock?"
+                          data-confirm-danger="true"
                           style="display: flex; gap: 6px; align-items: center;">
                         @csrf
                         <input type="text" name="reason" maxlength="500" placeholder="Cancellation reason..." required

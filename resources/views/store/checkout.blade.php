@@ -33,7 +33,8 @@
             <section class="checkout-section">
                 <h2>Shipping address</h2>
 
-                <form id="checkout-form" method="POST" action="{{ route('checkout.place') }}">
+                <form id="checkout-form" method="POST" action="{{ route('checkout.place') }}"
+                      data-confirm="Place this order for ₱{{ number_format($total, 2) }}?">
                     @csrf
                     <div class="address-fields">
                         <label for="recipient-name">Recipient name</label>

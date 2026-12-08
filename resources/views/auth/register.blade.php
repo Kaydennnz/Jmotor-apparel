@@ -9,10 +9,6 @@
         <h1 id="register-title">Create your account</h1>
         <p class="auth-intro">Verify your phone number to get started.</p>
 
-        @if (session('status'))
-            <p class="success-banner" role="status">{{ session('status') }}</p>
-        @endif
-
         @if ($step === 1)
             <form method="POST" action="{{ route('register.request-code') }}" class="register-step">
                 @csrf
@@ -30,7 +26,21 @@
             </form>
         @elseif ($step === 2)
             @if ($demoCode)
-                <p class="demo-code" role="status">Demo verification code for {{ $pendingPhone }}: <strong>{{ $demoCode }}</strong></p>
+                <aside class="sms-demo-card" role="status" aria-label="Simulated SMS preview">
+                    <div class="sms-demo-header">
+                        <span>SMS Preview (Demo Mode)</span>
+                        <span>Just now</span>
+                    </div>
+                    <p class="sms-demo-body">
+                        <strong>JmotorAuth:</strong> Your verification code for {{ $pendingPhone }} is
+                        <strong>{{ $demoCode }}</strong>. Valid for 5 minutes.
+                    </p>
+                    <button type="button"
+                            class="sms-autofill-btn"
+                            onclick="document.getElementById('register-code').value='{{ $demoCode }}'">
+                        Auto-fill code
+                    </button>
+                </aside>
             @endif
 
             <form method="POST" action="{{ route('register.verify-code') }}" class="register-step">

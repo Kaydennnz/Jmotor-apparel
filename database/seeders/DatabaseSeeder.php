@@ -63,18 +63,18 @@ class DatabaseSeeder extends Seeder
         }
 
         $products = [
-            [1, 1, 'Jmotor TrailGrip Riding Gloves', 'Breathable padded gloves with reinforced palms for daily rides and light trail use.', '/images/products/gloves-trailgrip.svg'],
-            [2, 1, 'Jmotor RoadShield Gloves', 'Abrasion-resistant road gloves with armored knuckles and a secure wrist closure.', '/images/products/gloves-roadshield.svg'],
-            [3, 2, 'Jmotor Apex Moto Long Sleeve', 'Lightweight riding shirt with a comfortable, relaxed fit.', '/images/products/longsleeve-apex.svg'],
-            [4, 2, 'Jmotor Enduro Line Long Sleeve', 'Durable long sleeve for trail days and everyday wear.', '/images/products/longsleeve-enduro.svg'],
-            [5, 3, 'Jmotor Garage Classic T-Shirt', 'Soft cotton crew-neck tee with a clean garage-inspired design.', '/images/products/tee-garage.svg'],
-            [6, 3, 'Jmotor Ride More T-Shirt', 'Everyday cotton tee for riders, available in two versatile colors.', '/images/products/tee-ridemore.svg'],
-            [7, 4, 'Jmotor TrailLock Knee Guards', 'Adjustable impact guards designed to stay in place on the trail.', '/images/products/kneeguard-traillock.svg'],
-            [8, 4, 'Jmotor RoadFlex Knee Guards', 'Lightweight knee protection with flexible, contoured shells.', '/images/products/kneeguard-roadflex.svg'],
-            [9, 5, 'Jmotor TrailLock Elbow Guards', 'Adjustable elbow guards with a flexible shell for trail riding.', '/images/products/elbowguard-traillock.svg'],
-            [10, 5, 'Jmotor RoadFlex Elbow Guards', 'Low-profile elbow protection with comfortable, secure straps.', '/images/products/elbowguard-roadflex.svg'],
-            [11, 6, 'Jmotor Racing Number Sticker Set', 'Water-resistant racing number decals for helmets and gear.', '/images/products/sticker-number.svg'],
-            [12, 6, 'Jmotor Moto Badge Sticker Pack', 'A set of durable Jmotor-inspired moto badge decals.', '/images/products/sticker-badge.svg'],
+            [1, 1, 'Jmotor TrailGrip Riding Gloves', 'Breathable padded gloves with reinforced palms for daily rides and light trail use.', '/images/products/gloves-trailgrip.jpg'],
+            [2, 1, 'Jmotor RoadShield Gloves', 'Abrasion-resistant road gloves with armored knuckles and a secure wrist closure.', '/images/products/gloves-roadshield.jpg'],
+            [3, 2, 'Jmotor Apex Moto Long Sleeve', 'Lightweight riding shirt with a comfortable, relaxed fit.', '/images/products/longsleeve-apex.jpg'],
+            [4, 2, 'Jmotor Enduro Line Long Sleeve', 'Durable long sleeve for trail days and everyday wear.', '/images/products/longsleeve-enduro.jpg'],
+            [5, 3, 'Jmotor Garage Classic T-Shirt', 'Soft cotton crew-neck tee with a clean garage-inspired design.', '/images/products/tee-garage.jpg'],
+            [6, 3, 'Jmotor Ride More T-Shirt', 'Everyday cotton tee for riders, available in two versatile colors.', '/images/products/tee-ridemore.jpg'],
+            [7, 4, 'Jmotor TrailLock Knee Guards', 'Adjustable impact guards designed to stay in place on the trail.', '/images/products/kneeguard-traillock.jpg'],
+            [8, 4, 'Jmotor RoadFlex Knee Guards', 'Lightweight knee protection with flexible, contoured shells.', '/images/products/kneeguard-roadflex.jpg'],
+            [9, 5, 'Jmotor TrailLock Elbow Guards', 'Adjustable elbow guards with a flexible shell for trail riding.', '/images/products/elbowguard-traillock.jpg'],
+            [10, 5, 'Jmotor RoadFlex Elbow Guards', 'Low-profile elbow protection with comfortable, secure straps.', '/images/products/elbowguard-roadflex.jpg'],
+            [11, 6, 'Jmotor Racing Number Sticker Set', 'Water-resistant racing number decals for helmets and gear.', '/images/products/sticker-number.jpg'],
+            [12, 6, 'Jmotor Moto Badge Sticker Pack', 'A set of durable Jmotor-inspired moto badge decals.', '/images/products/sticker-badge.jpg'],
         ];
         foreach ($products as [$id, $catId, $name, $desc, $imageUrl]) {
             Product::query()->updateOrCreate(

@@ -52,7 +52,8 @@
 
                     <p class="cart-line-total">₱{{ number_format($item['line_total'], 2) }}</p>
 
-                    <form method="POST" action="{{ route('cart.items.destroy', $item['variant_id']) }}">
+                    <form method="POST" action="{{ route('cart.items.destroy', $item['variant_id']) }}"
+                          data-confirm="Remove {{ $item['product_name'] }} from your cart?" data-confirm-danger="true">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="cart-remove-button">Remove</button>

@@ -213,7 +213,7 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('catalog')->with('status', 'Welcome to Jmotor Apparel, '.$user->display_name.'!');
+        return redirect()->route('catalog');
     }
 
     private function redirectForRole(string $role): RedirectResponse

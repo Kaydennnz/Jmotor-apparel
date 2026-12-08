@@ -82,7 +82,8 @@
                     @if (in_array($selectedOrder->status, ['pending', 'confirmed'], true))
                         <form method="POST"
                               action="{{ route('orders.cancel', $selectedOrder) }}"
-                              onsubmit="return confirm('Cancel Order #{{ $selectedOrder->id }}?');">
+                              data-confirm="Are you sure you want to cancel Order #{{ $selectedOrder->id }}?"
+                              data-confirm-danger="true">
                             @csrf
                             <label for="cancel-reason" style="display: block; margin: 12px 0 6px; font-size: 0.85rem; font-weight: 700; color: #354239;">
                                 Reason for cancellation (optional)

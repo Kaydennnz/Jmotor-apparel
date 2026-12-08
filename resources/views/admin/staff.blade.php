@@ -38,7 +38,9 @@
                                         onclick="document.getElementById('edit-staff-{{ $member->id }}').showModal()">
                                     Edit
                                 </button>
-                                <form method="POST" action="{{ route('admin.staff.active', $member) }}">
+                                <form method="POST" action="{{ route('admin.staff.active', $member) }}"
+                                      data-confirm="{{ $member->is_active ? 'Deactivate' : 'Reactivate' }} {{ $member->display_name }}?"
+                                      data-confirm-danger="{{ $member->is_active ? 'true' : 'false' }}">
                                     @csrf
                                     @method('PATCH')
                                     <input type="hidden" name="active" value="{{ $member->is_active ? '0' : '1' }}">

@@ -82,7 +82,9 @@
                                 <div class="admin-variant-list" style="margin-top: 10px;">
                                     @forelse ($product->variants as $variant)
                                         <div class="admin-variant-item">
-                                            <form method="POST" action="{{ route('admin.variants.update', $variant) }}" class="variant-inline-form">
+                                            <form method="POST" action="{{ route('admin.variants.update', $variant) }}"
+                                                  class="variant-inline-form"
+                                                  data-confirm="Save changes to variant #{{ $variant->id }}?">
                                                 @csrf
                                                 @method('PATCH')
                                                 <span style="font-weight: 700; min-width: 42px;">#{{ $variant->id }}</span>
@@ -94,7 +96,9 @@
                                                 <button type="submit" class="admin-small-button">Save</button>
                                             </form>
 
-                                            <form method="POST" action="{{ route('admin.variants.active', $variant) }}">
+                                            <form method="POST" action="{{ route('admin.variants.active', $variant) }}"
+                                                  data-confirm="{{ $variant->is_active ? 'Deactivate' : 'Reactivate' }} variant #{{ $variant->id }}?"
+                                                  data-confirm-danger="{{ $variant->is_active ? 'true' : 'false' }}">
                                                 @csrf
                                                 @method('PATCH')
                                                 <input type="hidden" name="active" value="{{ $variant->is_active ? '0' : '1' }}">
