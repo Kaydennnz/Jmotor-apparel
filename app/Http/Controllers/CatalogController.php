@@ -48,6 +48,7 @@ class CatalogController extends Controller
         $products = $query->get()->map(function (Product $product) {
             $minPrice = $product->variants->min('price');
             $product->setAttribute('from_price', $minPrice !== null ? (float) $minPrice : null);
+            $product->setAttribute('total_stock', (int) $product->variants->sum('stock'));
             $reviewCount = $product->reviews->count();
             $avgRating = $reviewCount > 0 ? round((float) $product->reviews->avg('rating'), 1) : null;
             $product->setAttribute('review_count', $reviewCount);

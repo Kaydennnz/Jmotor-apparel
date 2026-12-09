@@ -26,13 +26,27 @@
             <p style="margin-top: 12px;"><a class="continue-shopping" href="{{ route('catalog') }}">Browse gear</a></p>
         </section>
     @else
+        @php
+            $hasCartIssue = $items->contains(fn ($i) => ! $i['is_available'] || $i['stock'] < $i['quantity'] || $i['stock'] < 1);
+        @endphp
         <div class="cart-items" aria-live="polite">
             @foreach ($items as $item)
+                @php
+                    $itemUnavailable = ! $item['is_available'];
+                    $itemInsufficient = $item['is_available'] && ($item['stock'] < $item['quantity'] || $item['stock'] < 1);
+                @endphp
                 <article class="cart-item">
                     <div>
                         <h2 class="cart-item-name">{{ $item['product_name'] }}</h2>
                         <p class="cart-item-options">{{ $item['size'] }} · {{ $item['color'] }} ({{ $item['stock'] }} available)</p>
                         <p class="cart-item-unit-price">₱{{ number_format($item['unit_price'], 2) }} each</p>
+                        @if ($itemUnavailable)
+                            <p class="field-error" style="margin: 4px 0 0;">No longer available — please remove this item.</p>
+                        @elseif ($itemInsufficient)
+                            <p class="field-error" style="margin: 4px 0 0;">
+                                {{ $item['stock'] < 1 ? 'Out of stock — please remove this item.' : 'Only '.$item['stock'].' left in stock — please lower quantity.' }}
+                            </p>
+                        @endif
                     </div>
 
                     <form method="POST" action="{{ route('cart.items.update', $item['variant_id']) }}" style="display: flex; align-items: end; gap: 6px;">
@@ -67,7 +81,13 @@
                 Cart total
                 <strong>₱{{ number_format($total, 2) }}</strong>
             </p>
-            <a class="checkout-button" href="{{ route('checkout.show') }}">Proceed to checkout</a>
+            @if ($hasCartIssue)
+                <button type="button" class="checkout-button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                    Resolve cart issues to checkout
+                </button>
+            @else
+                <a class="checkout-button" href="{{ route('checkout.show') }}">Proceed to checkout</a>
+            @endif
         </section>
     @endif
 </main>

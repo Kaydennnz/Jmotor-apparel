@@ -35,7 +35,8 @@
                         <td><strong>{{ $category->name }}</strong></td>
                         <td>{{ $category->products_count }}</td>
                         <td>
-                            <form method="POST" action="{{ route('admin.categories.update', $category) }}" class="inline-action-form">
+                            <form method="POST" action="{{ route('admin.categories.update', $category) }}" class="inline-action-form"
+                                  data-confirm="Rename category {{ $category->name }}?">
                                 @csrf
                                 @method('PATCH')
                                 <input type="text" name="name" maxlength="100" value="{{ $category->name }}" required

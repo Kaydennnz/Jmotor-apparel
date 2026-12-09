@@ -86,10 +86,12 @@
                         <p class="product-card-desc">{{ Str::limit($product->description, 95) }}</p>
                     @endif
                     <p class="product-price">
-                        @if ($product->from_price !== null)
-                            From ₱{{ number_format($product->from_price, 2) }}
-                        @else
+                        @if ($product->from_price === null)
                             Unavailable
+                        @elseif ($product->total_stock < 1)
+                            From ₱{{ number_format($product->from_price, 2) }} · <span class="status-badge status-cancelled" style="font-size: 0.72rem;">Out of stock</span>
+                        @else
+                            From ₱{{ number_format($product->from_price, 2) }}
                         @endif
                     </p>
                     <p style="margin: 4px 0 0; font-size: 0.8rem; color: #5b6860;">

@@ -27,11 +27,11 @@ Route::middleware('storefront.only')->group(function () {
 
 // Auth
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('active')->name('logout');
 
 Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
-Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email');
+Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->middleware('throttle:10,1')->name('password.email');
 Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
 
@@ -89,6 +89,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('/products', [AdminController::class, 'products'])->name('products');
     Route::post('/products', [AdminController::class, 'storeProduct'])->name('products.store');
     Route::patch('/products/{product}', [AdminController::class, 'updateProduct'])->name('products.update');
+    Route::patch('/products/{product}/active', [AdminController::class, 'toggleProductActive'])->name('products.active');
     Route::post('/products/{product}/variants', [AdminController::class, 'storeVariant'])->name('variants.store');
     Route::patch('/variants/{variant}', [AdminController::class, 'updateVariant'])->name('variants.update');
     Route::patch('/variants/{variant}/active', [AdminController::class, 'toggleVariantActive'])->name('variants.active');

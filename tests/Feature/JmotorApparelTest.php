@@ -605,4 +605,29 @@ class JmotorApparelTest extends TestCase
             ->assertSee('5.0 (1)')
             ->assertSee('Fits great and arrived fast!');
     }
+
+    public function test_admin_can_archive_and_restore_product_with_archive_filters(): void
+    {
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $product = Product::query()->where('is_active', true)->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patch("/admin/products/{$product->id}/active", ['active' => '0'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertFalse($product->fresh()->is_active);
+
+        // Hidden from customer storefront and active list, visible in archived list
+        $customer = User::factory()->create();
+        $this->actingAs($customer)->get('/')->assertOk()->assertDontSee($product->name);
+        $this->actingAs($admin)->get('/admin/products?status=archived')->assertOk()->assertSee($product->name);
+
+        // Restore product
+        $this->actingAs($admin)
+            ->patch("/admin/products/{$product->id}/active", ['active' => '1'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue($product->fresh()->is_active);
+        $this->actingAs($customer)->get('/')->assertOk()->assertSee($product->name);
+    }
 }

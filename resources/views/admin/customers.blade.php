@@ -8,6 +8,11 @@
         <h1 id="admin-customers-heading">Customers</h1>
         <form method="GET" action="{{ route('admin.customers') }}" class="order-filters" style="margin: 0;">
             <input type="search" name="q" value="{{ $q }}" placeholder="Search name, phone, or email..." aria-label="Search customers">
+            <select name="status" aria-label="Filter by status" onchange="this.form.submit()">
+                <option value="active" {{ $statusFilter === 'active' ? 'selected' : '' }}>Active</option>
+                <option value="archived" {{ $statusFilter === 'archived' ? 'selected' : '' }}>Archived</option>
+                <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All</option>
+            </select>
             <button type="submit" class="add-button admin-small-button" style="width: auto;">Search</button>
         </form>
     </div>

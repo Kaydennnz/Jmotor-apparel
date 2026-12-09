@@ -4,11 +4,19 @@
 
 @section('content')
 <section class="panel-section" aria-labelledby="admin-staff-heading">
-    <div class="panel-section-header">
+    <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
         <h1 id="admin-staff-heading">Staff</h1>
-        <button type="button" class="add-button admin-action-button" onclick="document.getElementById('staff-dialog').showModal()">
-            Create staff
-        </button>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <a href="{{ route('admin.staff', ['status' => 'active']) }}"
+               class="{{ $statusFilter === 'active' ? 'add-button' : 'secondary-button' }} admin-small-button" style="width: auto; text-decoration: none;">Active</a>
+            <a href="{{ route('admin.staff', ['status' => 'archived']) }}"
+               class="{{ $statusFilter === 'archived' ? 'add-button' : 'secondary-button' }} admin-small-button" style="width: auto; text-decoration: none;">Archived</a>
+            <a href="{{ route('admin.staff', ['status' => 'all']) }}"
+               class="{{ $statusFilter === 'all' ? 'add-button' : 'secondary-button' }} admin-small-button" style="width: auto; text-decoration: none;">All</a>
+            <button type="button" class="add-button admin-action-button" onclick="document.getElementById('staff-dialog').showModal()">
+                Create staff
+            </button>
+        </div>
     </div>
 
     <div class="table-scroll">
@@ -51,7 +59,8 @@
                             </div>
 
                             <dialog id="edit-staff-{{ $member->id }}" class="ui-dialog">
-                                <form method="POST" action="{{ route('admin.staff.update', $member) }}" class="admin-form">
+                                <form method="POST" action="{{ route('admin.staff.update', $member) }}" class="admin-form"
+                                      data-confirm="Save changes to {{ $member->display_name }}?">
                                     @csrf
                                     @method('PATCH')
                                     <div class="ui-dialog-header">

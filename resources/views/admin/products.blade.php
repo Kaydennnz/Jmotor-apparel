@@ -21,6 +21,11 @@
                 </option>
             @endforeach
         </select>
+        <select name="status" aria-label="Filter by status" onchange="this.form.submit()">
+            <option value="active" {{ $statusFilter === 'active' ? 'selected' : '' }}>Active products</option>
+            <option value="archived" {{ $statusFilter === 'archived' ? 'selected' : '' }}>Archived</option>
+            <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All</option>
+        </select>
         <button type="submit" class="add-button admin-small-button">Filter</button>
     </form>
 
@@ -65,6 +70,16 @@
                                         onclick="document.getElementById('edit-product-{{ $product->id }}').showModal()">
                                     Edit
                                 </button>
+                                <form method="POST" action="{{ route('admin.products.active', $product) }}"
+                                      data-confirm="{{ $product->is_active ? 'Archive' : 'Restore' }} {{ $product->name }}?"
+                                      data-confirm-danger="{{ $product->is_active ? 'true' : 'false' }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="active" value="{{ $product->is_active ? '0' : '1' }}">
+                                    <button type="submit" class="{{ $product->is_active ? 'danger-button' : 'add-button' }} admin-small-button">
+                                        {{ $product->is_active ? 'Archive' : 'Restore' }}
+                                    </button>
+                                </form>
                                 <button type="button"
                                         class="admin-small-button"
                                         onclick="document.getElementById('add-variant-{{ $product->id }}').showModal()">

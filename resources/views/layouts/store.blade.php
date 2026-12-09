@@ -227,7 +227,14 @@
             const form = e.target;
             if (!(form instanceof HTMLFormElement)) return;
             const message = form.dataset.confirm;
-            if (!message || form.dataset.confirmed === 'true') return;
+            if (!message || form.dataset.confirmed === 'true') {
+                if (form.method.toUpperCase() === 'POST') {
+                    form.querySelectorAll('button[type="submit"]').forEach(btn => {
+                        btn.disabled = true;
+                    });
+                }
+                return;
+            }
             e.preventDefault();
             pendingForm = form;
             msgEl.textContent = message;

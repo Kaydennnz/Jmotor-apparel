@@ -168,6 +168,10 @@ class AdminController extends Controller
     {
         $categories = Category::query()->orderBy('name')->get();
         $q = trim((string) $request->query('q', ''));
+        $statusFilter = (string) $request->query('status', 'active');
+        if (! in_array($statusFilter, ['active', 'archived', 'all'], true)) {
+            $statusFilter = 'active';
+        }
         $categoryId = $request->filled('category') && ctype_digit((string) $request->query('category'))
             ? (int) $request->query('category')
             : null;
@@ -176,6 +180,11 @@ class AdminController extends Controller
             ->with(['category', 'variants' => fn ($v) => $v->orderBy('id')])
             ->orderBy('id');
 
+        if ($statusFilter === 'active') {
+            $query->where('is_active', true);
+        } elseif ($statusFilter === 'archived') {
+            $query->where('is_active', false);
+        }
         if ($categoryId) {
             $query->where('category_id', $categoryId);
         }
@@ -190,6 +199,7 @@ class AdminController extends Controller
             'categories' => $categories,
             'q' => $q,
             'categoryId' => $categoryId,
+            'statusFilter' => $statusFilter,
         ]);
     }
 
@@ -397,16 +407,37 @@ class AdminController extends Controller
         return back()->with('status', $nextActive ? 'Variant reactivated.' : 'Variant deactivated.');
     }
 
-    public function staff(): View
+    public function toggleProductActive(Request $request, Product $product): RedirectResponse
     {
-        $staff = User::query()
+        $nextActive = $request->boolean('active');
+        $product->update(['is_active' => $nextActive]);
+
+        return back()->with('status', $nextActive ? 'Product restored to catalog.' : 'Product moved to archive.');
+    }
+
+    public function staff(Request $request): View
+    {
+        $statusFilter = (string) $request->query('status', 'active');
+        if (! in_array($statusFilter, ['active', 'archived', 'all'], true)) {
+            $statusFilter = 'active';
+        }
+
+        $query = User::query()
             ->where('role', 'staff')
             ->orderBy('display_name')
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+
+        if ($statusFilter === 'active') {
+            $query->where('is_active', true);
+        } elseif ($statusFilter === 'archived') {
+            $query->where('is_active', false);
+        }
+
+        $staff = $query->get();
 
         return view('admin.staff', [
             'staff' => $staff,
+            'statusFilter' => $statusFilter,
         ]);
     }
 
@@ -495,12 +526,22 @@ class AdminController extends Controller
     public function customers(Request $request): View
     {
         $q = trim((string) $request->query('q', ''));
+        $statusFilter = (string) $request->query('status', 'active');
+        if (! in_array($statusFilter, ['active', 'archived', 'all'], true)) {
+            $statusFilter = 'active';
+        }
 
         $query = User::query()
             ->where('role', 'customer')
             ->withCount('orders')
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+
+        if ($statusFilter === 'active') {
+            $query->where('is_active', true);
+        } elseif ($statusFilter === 'archived') {
+            $query->where('is_active', false);
+        }
 
         if ($q !== '') {
             $query->where(function ($sub) use ($q) {
@@ -515,6 +556,7 @@ class AdminController extends Controller
         return view('admin.customers', [
             'customers' => $customers,
             'q' => $q,
+            'statusFilter' => $statusFilter,
         ]);
     }
 
@@ -646,12 +688,12 @@ class AdminController extends Controller
         if ($bounds) {
             $refundQuery->whereBetween('pm.updated_at', $bounds);
         }
-        $refundSummary = $refundQuery->selectRaw('
-            COALESCE(SUM(CASE WHEN pm.status = "refund_pending" THEN 1 ELSE 0 END), 0) as pending_count,
-            COALESCE(SUM(CASE WHEN pm.status = "refund_pending" THEN pm.amount ELSE 0 END), 0) as pending_amount,
-            COALESCE(SUM(CASE WHEN pm.status = "refunded" THEN 1 ELSE 0 END), 0) as refunded_count,
-            COALESCE(SUM(CASE WHEN pm.status = "refunded" THEN pm.amount ELSE 0 END), 0) as refunded_amount
-        ')->first();
+        $refundSummary = $refundQuery->selectRaw("
+            COALESCE(SUM(CASE WHEN pm.status = 'refund_pending' THEN 1 ELSE 0 END), 0) as pending_count,
+            COALESCE(SUM(CASE WHEN pm.status = 'refund_pending' THEN pm.amount ELSE 0 END), 0) as pending_amount,
+            COALESCE(SUM(CASE WHEN pm.status = 'refunded' THEN 1 ELSE 0 END), 0) as refunded_count,
+            COALESCE(SUM(CASE WHEN pm.status = 'refunded' THEN pm.amount ELSE 0 END), 0) as refunded_amount
+        ")->first();
 
         $threshold = (int) Setting::current()->low_stock_threshold;
         $lowStockVariants = ProductVariant::query()
