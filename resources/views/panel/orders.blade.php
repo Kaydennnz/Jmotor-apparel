@@ -21,8 +21,8 @@
 
         <select name="status" aria-label="Filter by order status" onchange="this.form.submit()">
             <option value="">All statuses</option>
-            @foreach (['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'] as $st)
-                <option value="{{ $st }}" {{ $filters['status'] === $st ? 'selected' : '' }}>{{ ucfirst($st) }}</option>
+            @foreach (['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'] as $st)
+                <option value="{{ $st }}" {{ $filters['status'] === $st ? 'selected' : '' }}>{{ ucfirst(str_replace('_', ' ', $st)) }}</option>
             @endforeach
         </select>
 
@@ -99,6 +99,9 @@
                                 · <span class="status-badge status-{{ $pay->status }}">{{ $pay->status }}</span>
                                 · ₱{{ number_format((float) $pay->amount, 2) }}
                                 · Ref: {{ $pay->reference_number ?: 'None' }}
+                                @if ($pay->proof_image)
+                                    · <a href="{{ $pay->proof_image }}" target="_blank" rel="noopener">View receipt photo</a>
+                                @endif
                             </p>
                         @empty
                             <p>No payment records.</p>
@@ -126,14 +129,14 @@
             @php
                 $nextMap = [
                     'pending' => ['confirmed', 'Confirm order'],
-                    'confirmed' => ['packed', 'Pack order'],
-                    'packed' => ['shipped', 'Ship order'],
-                    'shipped' => ['delivered', 'Mark delivered'],
+                    'confirmed' => ['shipped', 'Ship order'],
+                    'shipped' => ['out_for_delivery', 'Mark out for delivery'],
+                    'out_for_delivery' => ['delivered', 'Mark delivered'],
                 ];
                 $nextTransition = $nextMap[$selectedOrder->status] ?? null;
                 $hasUnpaidGcash = $selectedOrder->payments->contains(fn ($p) => $p->method === 'gcash' && $p->status === 'unpaid');
                 $hasPendingRefund = $selectedOrder->payments->contains(fn ($p) => $p->status === 'refund_pending');
-                $canCancel = in_array($selectedOrder->status, ['pending', 'confirmed', 'packed'], true);
+                $canCancel = in_array($selectedOrder->status, ['pending', 'confirmed'], true);
             @endphp
 
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid #e0e4e0;">
@@ -158,16 +161,12 @@
                     </form>
 
                     @if (in_array($selectedOrder->status, ['pending', 'confirmed'], true))
-                        <form method="POST" action="{{ route('panel.orders.reject-payment', $selectedOrder) }}"
-                              data-confirm="Reject GCash payment and cancel Order #{{ $selectedOrder->id }}?" data-confirm-danger="true"
-                              style="display: flex; gap: 6px; align-items: center;">
-                            @csrf
-                            <input type="text" name="reason" maxlength="500" placeholder="Rejection reason..." required
-                                   style="min-height: 36px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 6px 10px;">
-                            <button type="submit" class="danger-button admin-small-button" style="width: auto;">
-                                Reject payment
-                            </button>
-                        </form>
+                        <button type="button"
+                                class="danger-button admin-small-button"
+                                style="width: auto;"
+                                data-open-dialog="reject-payment-modal-{{ $selectedOrder->id }}">
+                            Reject payment
+                        </button>
                     @endif
                 @endif
 
@@ -182,21 +181,72 @@
                 @endif
 
                 @if ($canCancel)
-                    <form method="POST"
-                          action="{{ route('panel.orders.cancel', $selectedOrder) }}"
-                          data-confirm="Cancel Order #{{ $selectedOrder->id }} and restore stock?"
-                          data-confirm-danger="true"
-                          style="display: flex; gap: 6px; align-items: center;">
-                        @csrf
-                        <input type="text" name="reason" maxlength="500" placeholder="Cancellation reason..." required
-                               style="min-height: 36px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 6px 10px;">
-                        <button type="submit" class="danger-button admin-small-button" style="width: auto;">
-                            Cancel order
-                        </button>
-                    </form>
+                    <button type="button"
+                            class="danger-button admin-small-button"
+                            style="width: auto;"
+                            data-open-dialog="cancel-order-modal-{{ $selectedOrder->id }}">
+                        Cancel order
+                    </button>
                 @endif
             </div>
         </section>
+
+        @if ($hasUnpaidGcash && in_array($selectedOrder->status, ['pending', 'confirmed'], true))
+            <dialog id="reject-payment-modal-{{ $selectedOrder->id }}" class="ui-dialog" aria-labelledby="reject-modal-title-{{ $selectedOrder->id }}">
+                <div class="ui-dialog-header">
+                    <h2 id="reject-modal-title-{{ $selectedOrder->id }}" class="ui-dialog-title">Reject GCash Payment · Order #{{ $selectedOrder->id }}</h2>
+                    <button type="button" class="ui-dialog-close" onclick="this.closest('dialog').close()" aria-label="Close">×</button>
+                </div>
+                <form method="POST" action="{{ route('panel.orders.reject-payment', $selectedOrder) }}">
+                    @csrf
+                    <div class="ui-dialog-body">
+                        <p style="margin: 0 0 10px; color: #354239;">This will reject the GCash payment, cancel the order, and restore item stock.</p>
+                        <label for="reject-reason-{{ $selectedOrder->id }}" style="display: block; margin-bottom: 6px; font-weight: 700;">Reason for rejection</label>
+                        <textarea id="reject-reason-{{ $selectedOrder->id }}" name="reason" rows="3" maxlength="500" required
+                                  placeholder="e.g., Invalid GCash reference number, amount mismatch..."
+                                  style="width: 100%; border: 1px solid #cdd4ce; border-radius: 6px; padding: 8px 10px;"></textarea>
+                    </div>
+                    <div class="ui-dialog-footer">
+                        <button type="button" class="secondary-button ui-btn" onclick="this.closest('dialog').close()">Back</button>
+                        <button type="submit" class="danger-button ui-btn">Reject &amp; Cancel</button>
+                    </div>
+                </form>
+            </dialog>
+        @endif
+
+        @if ($canCancel)
+            <dialog id="cancel-order-modal-{{ $selectedOrder->id }}" class="ui-dialog" aria-labelledby="cancel-modal-title-{{ $selectedOrder->id }}">
+                <div class="ui-dialog-header">
+                    <h2 id="cancel-modal-title-{{ $selectedOrder->id }}" class="ui-dialog-title">Cancel Order #{{ $selectedOrder->id }}</h2>
+                    <button type="button" class="ui-dialog-close" onclick="this.closest('dialog').close()" aria-label="Close">×</button>
+                </div>
+                <form method="POST" action="{{ route('panel.orders.cancel', $selectedOrder) }}">
+                    @csrf
+                    <div class="ui-dialog-body">
+                        <p style="margin: 0 0 10px; color: #354239;">Cancelling will restore reserved stock. Paid GCash orders will be marked refund pending.</p>
+                        <label for="panel-cancel-reason-{{ $selectedOrder->id }}" style="display: block; margin-bottom: 6px; font-weight: 700;">Cancellation reason</label>
+                        <textarea id="panel-cancel-reason-{{ $selectedOrder->id }}" name="reason" rows="3" maxlength="500" required
+                                  placeholder="e.g., Customer requested cancellation, out of stock..."
+                                  style="width: 100%; border: 1px solid #cdd4ce; border-radius: 6px; padding: 8px 10px;"></textarea>
+                    </div>
+                    <div class="ui-dialog-footer">
+                        <button type="button" class="secondary-button ui-btn" onclick="this.closest('dialog').close()">Back</button>
+                        <button type="submit" class="danger-button ui-btn">Confirm Cancel</button>
+                    </div>
+                </form>
+            </dialog>
+        @endif
+
+        @push('scripts')
+        <script>
+        document.querySelectorAll('[data-open-dialog]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const dlg = document.getElementById(btn.dataset.openDialog);
+                if (dlg) dlg.showModal();
+            });
+        });
+        </script>
+        @endpush
     @endif
 
     <div class="table-scroll">

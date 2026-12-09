@@ -170,17 +170,17 @@ class JmotorApparelTest extends TestCase
             ->post("/panel/orders/{$order->id}/status", ['status' => 'confirmed'])
             ->assertSessionHasNoErrors();
 
-        // Packing before GCash verification must fail
+        // Shipping before GCash verification must fail
         $this->actingAs($staff)
-            ->post("/panel/orders/{$order->id}/status", ['status' => 'packed'])
+            ->post("/panel/orders/{$order->id}/status", ['status' => 'shipped'])
             ->assertSessionHasErrors('order');
 
-        // Verify GCash payment, then pack -> ship -> deliver
+        // Verify GCash payment, then ship -> out_for_delivery -> deliver
         $this->actingAs($staff)
             ->post("/panel/orders/{$order->id}/mark-paid")
             ->assertSessionHasNoErrors();
 
-        foreach (['packed', 'shipped', 'delivered'] as $next) {
+        foreach (['shipped', 'out_for_delivery', 'delivered'] as $next) {
             $this->actingAs($staff)
                 ->post("/panel/orders/{$order->id}/status", ['status' => $next])
                 ->assertSessionHasNoErrors();
@@ -424,5 +424,185 @@ class JmotorApparelTest extends TestCase
             'variant_id' => $cartVariant->id,
             'quantity' => 1,
         ]);
+    }
+
+    public function test_optional_email_registration_profile_update_and_password_reset(): void
+    {
+        $phone = '09178889900';
+
+        $this->post('/register/request-code', ['phone' => $phone])
+            ->assertRedirect('/register');
+
+        $demoCode = session('demo_otp_code');
+        $this->post('/register/verify-code', [
+            'phone' => $phone,
+            'code' => $demoCode,
+        ])->assertRedirect('/register');
+
+        $this->post('/register', [
+            'first_name' => 'Juan',
+            'middle_name' => 'Cruz',
+            'last_name' => 'Reyes',
+            'email' => 'Juan.Reyes@Example.com',
+            'password' => 'Rider@12345',
+            'password_confirmation' => 'Rider@12345',
+        ])->assertRedirect('/');
+
+        $user = User::query()->where('phone', $phone)->firstOrFail();
+        $this->assertSame('juan.reyes@example.com', $user->email);
+
+        // Update email in Account Settings
+        $this->actingAs($user)
+            ->patch('/account/profile', [
+                'display_name' => 'Juan C. Reyes',
+                'email' => 'juan.new@example.com',
+            ])
+            ->assertRedirect('/account');
+        $this->assertSame('juan.new@example.com', $user->fresh()->email);
+
+        // Logout and request password reset (offline/log fallback)
+        $this->post('/logout')->assertRedirect('/login');
+        config(['mail.default' => 'log']);
+
+        $this->post('/forgot-password', ['email' => 'juan.new@example.com'])
+            ->assertSessionHas('status');
+
+        $demoResetUrl = session('demo_reset_url');
+        $this->assertNotEmpty($demoResetUrl);
+
+        $parsed = parse_url($demoResetUrl);
+        $token = basename($parsed['path']);
+
+        $this->post('/reset-password', [
+            'token' => $token,
+            'email' => 'juan.new@example.com',
+            'password' => 'NewRider@123',
+            'password_confirmation' => 'NewRider@123',
+        ])->assertRedirect('/login');
+
+        $this->post('/login', [
+            'phone' => $phone,
+            'password' => 'NewRider@123',
+        ])->assertRedirect('/');
+    }
+
+    public function test_staff_and_admin_can_view_activity_logs_and_customers_cannot(): void
+    {
+        $customer = User::factory()->create();
+        $staff = User::query()->where('role', 'staff')->firstOrFail();
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+
+        $this->actingAs($customer)
+            ->get('/panel/logs')
+            ->assertForbidden();
+
+        $this->actingAs($staff)
+            ->get('/panel/logs?tab=orders')
+            ->assertOk()
+            ->assertSee('Activity & Audit Logs');
+
+        $this->actingAs($admin)
+            ->get('/panel/logs?tab=stock')
+            ->assertOk()
+            ->assertSee('Stock Adjustment Logs');
+    }
+
+    public function test_admin_customer_management_settings_guard_and_reports_upgrade(): void
+    {
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $customer = User::factory()->create(['display_name' => 'Rico Rider']);
+
+        $this->actingAs($admin)
+            ->get('/admin/customers?q=Rico')
+            ->assertOk()
+            ->assertSee('Rico Rider');
+
+        $this->actingAs($admin)
+            ->patch("/admin/customers/{$customer->id}/active", ['is_active' => '0'])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($customer->fresh()->is_active);
+
+        $this->actingAs($admin)
+            ->put('/admin/settings', [
+                'shop_name' => 'Jmotor Apparel',
+                'contact_phone' => '09170000001',
+                'address' => 'Zamboanga City',
+                'gcash_name' => 'Jmotor',
+                'gcash_number' => '09170000002',
+                'low_stock_threshold' => 5,
+            ])
+            ->assertSessionHasErrors('payment_cod_enabled');
+
+        $this->actingAs($admin)
+            ->get('/admin/reports')
+            ->assertOk()
+            ->assertSee('Low-stock inventory alert')
+            ->assertSee('Cancelled');
+    }
+
+    public function test_verified_product_review_requires_delivered_order_and_displays_on_catalog(): void
+    {
+        $customer = User::factory()->create(['display_name' => 'Marco Reviewer']);
+        $staff = User::query()->where('role', 'staff')->firstOrFail();
+        $variant = ProductVariant::query()->where('is_active', true)->where('stock', '>', 2)->firstOrFail();
+
+        $this->actingAs($customer)->post('/cart/items', [
+            'variant_id' => $variant->id,
+            'quantity' => 1,
+        ]);
+
+        $this->actingAs($customer)->post('/checkout', [
+            'recipient_name' => 'Marco Reviewer',
+            'recipient_phone' => '09171112233',
+            'street_address' => '22 Rider Blvd',
+            'barangay' => 'Cabaluay',
+            'city' => 'Zamboanga City',
+            'province' => 'Zamboanga City (Independent City)',
+            'postal_code' => '7000',
+            'payment_method' => 'cod',
+        ])->assertRedirect('/orders');
+
+        $order = Order::query()->where('user_id', $customer->id)->firstOrFail();
+        $orderItem = $order->items()->firstOrFail();
+
+        // Cannot review before delivered
+        $this->actingAs($customer)
+            ->post("/orders/items/{$orderItem->id}/review", [
+                'rating' => 5,
+                'comment' => 'Too early',
+            ])
+            ->assertSessionHasErrors('review');
+
+        foreach (['confirmed', 'shipped', 'out_for_delivery', 'delivered'] as $next) {
+            $this->actingAs($staff)
+                ->post("/panel/orders/{$order->id}/status", ['status' => $next])
+                ->assertSessionHasNoErrors();
+        }
+
+        $this->actingAs($customer)
+            ->post("/orders/items/{$orderItem->id}/review", [
+                'rating' => 5,
+                'tags' => ['Good quality', 'Delivered safely'],
+                'comment' => 'Fits great and arrived fast!',
+            ])
+            ->assertRedirect('/orders');
+
+        $this->assertDatabaseHas('product_reviews', [
+            'order_item_id' => $orderItem->id,
+            'rating' => 5,
+            'comment' => 'Fits great and arrived fast!',
+        ]);
+
+        // Duplicate review on same item is blocked
+        $this->actingAs($customer)
+            ->post("/orders/items/{$orderItem->id}/review", ['rating' => 4])
+            ->assertSessionHasErrors('review');
+
+        // Storefront shows rating and review text
+        $this->actingAs($customer)
+            ->get('/')
+            ->assertOk()
+            ->assertSee('5.0 (1)')
+            ->assertSee('Fits great and arrived fast!');
     }
 }

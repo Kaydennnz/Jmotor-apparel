@@ -92,6 +92,13 @@
                             Unavailable
                         @endif
                     </p>
+                    <p style="margin: 4px 0 0; font-size: 0.8rem; color: #5b6860;">
+                        @if ($product->review_count > 0)
+                            <span style="color: #d97706;">★</span> {{ number_format($product->avg_rating, 1) }} ({{ $product->review_count }})
+                        @else
+                            No reviews yet
+                        @endif
+                    </p>
                 </button>
             @empty
                 <p class="empty-message">No products match your current filter or search.</p>
@@ -143,6 +150,11 @@
             <a href="{{ route('login') }}" class="checkout-button">Sign in to add to cart</a>
         </div>
     @endauth
+
+    <div id="detail-reviews-section" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #e0e4e0;">
+        <h3 id="detail-reviews-heading" style="margin: 0 0 10px; font-size: 0.95rem;">Customer reviews</h3>
+        <div id="detail-reviews-list" style="display: grid; gap: 10px; max-height: 220px; overflow-y: auto;"></div>
+    </div>
 </dialog>
 @endsection
 
@@ -240,9 +252,81 @@
             });
             if (qtyInput) qtyInput.value = '1';
             syncColors();
+            renderReviews(product);
             dialog.showModal();
         });
     });
+
+    function renderReviews(product) {
+        const heading = document.getElementById('detail-reviews-heading');
+        const list = document.getElementById('detail-reviews-list');
+        if (!heading || !list) return;
+
+        list.replaceChildren();
+        if (!product.reviewCount) {
+            heading.textContent = 'Customer reviews';
+            const empty = document.createElement('p');
+            empty.style.cssText = 'margin: 0; font-size: 0.84rem; color: #68736c;';
+            empty.textContent = 'No verified reviews yet for this product.';
+            list.append(empty);
+            return;
+        }
+
+        heading.textContent = `Customer reviews · ★ ${Number(product.avgRating).toFixed(1)} (${product.reviewCount})`;
+        (product.reviews || []).forEach(r => {
+            const card = document.createElement('div');
+            card.style.cssText = 'border: 1px solid #e2e7e3; border-radius: 8px; padding: 10px; background: #fafbfa; font-size: 0.84rem;';
+
+            const top = document.createElement('div');
+            top.style.cssText = 'display: flex; justify-content: space-between; gap: 8px; font-weight: 700; color: #1e2d26;';
+            const author = document.createElement('span');
+            author.textContent = `${r.author} · ${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}`;
+            const date = document.createElement('span');
+            date.style.cssText = 'font-weight: 400; color: #68736c; font-size: 0.78rem;';
+            date.textContent = r.date || '';
+            top.append(author, date);
+            card.append(top);
+
+            const meta = document.createElement('p');
+            meta.style.cssText = 'margin: 2px 0 6px; font-size: 0.76rem; color: #5b6860;';
+            meta.textContent = r.variant;
+            card.append(meta);
+
+            if (r.tags && r.tags.length) {
+                const tagsWrap = document.createElement('div');
+                tagsWrap.style.cssText = 'display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px;';
+                r.tags.forEach(t => {
+                    const pill = document.createElement('span');
+                    pill.style.cssText = 'background: #eaf3dc; color: #263f30; border-radius: 999px; padding: 2px 8px; font-size: 0.74rem; font-weight: 600;';
+                    pill.textContent = t;
+                    tagsWrap.append(pill);
+                });
+                card.append(tagsWrap);
+            }
+
+            if (r.comment) {
+                const body = document.createElement('p');
+                body.style.cssText = 'margin: 0 0 6px; color: #354239;';
+                body.textContent = r.comment;
+                card.append(body);
+            }
+
+            if (r.imageUrl) {
+                const link = document.createElement('a');
+                link.href = r.imageUrl;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                const img = document.createElement('img');
+                img.src = r.imageUrl;
+                img.alt = 'Customer review photo';
+                img.style.cssText = 'max-width: 96px; max-height: 96px; border-radius: 6px; object-fit: cover; border: 1px solid #d5ddd6;';
+                link.append(img);
+                card.append(link);
+            }
+
+            list.append(card);
+        });
+    }
 
     sizeSelect.addEventListener('change', syncColors);
     colorSelect.addEventListener('change', syncSelectedVariant);

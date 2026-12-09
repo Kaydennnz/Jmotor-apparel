@@ -23,7 +23,7 @@
             <h2>How do I track or cancel my order?</h2>
             <p>
                 Open <strong>My orders</strong> in the top navigation bar to view live status updates
-                (<code>pending → confirmed → packed → shipped → delivered</code>). You can cancel an order while it is still
+                (<code>pending → confirmed → shipped → out for delivery → delivered</code>). You can cancel an order while it is still
                 <strong>pending</strong> or <strong>confirmed</strong>; stock is automatically restored and paid orders are queued for refund.
             </p>
         </section>

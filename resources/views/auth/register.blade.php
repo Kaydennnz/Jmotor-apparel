@@ -80,6 +80,10 @@
                 <input id="register-last-name" name="last_name" type="text"
                        autocomplete="family-name" maxlength="40" value="{{ old('last_name') }}" required>
 
+                <label for="register-email">Email (optional — for order updates &amp; password reset)</label>
+                <input id="register-email" name="email" type="email"
+                       autocomplete="email" maxlength="255" placeholder="you@example.com" value="{{ old('email') }}">
+
                 <label for="register-password">Password</label>
                 <input id="register-password" name="password" type="password"
                        autocomplete="new-password" minlength="8" required>

@@ -8,12 +8,15 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusLog;
 use App\Models\Payment;
+use App\Models\ProductReview;
 use App\Models\ProductVariant;
 use App\Models\Setting;
+use App\Services\OrderMailer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -130,6 +133,7 @@ class CheckoutOrderController extends Controller
             'postal_code' => ['required', 'string', 'max:20'],
             'payment_method' => ['required', Rule::in(['cod', 'gcash', 'card'])],
             'reference_number' => ['nullable', 'string', 'max:255'],
+            'proof_image' => ['nullable', 'image', 'max:3072'],
         ], [
             'recipient_phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
         ]);
@@ -137,12 +141,25 @@ class CheckoutOrderController extends Controller
         $paymentMethod = $validated['payment_method'];
         $referenceNumber = isset($validated['reference_number']) ? trim($validated['reference_number']) : null;
         $paymentStatus = 'unpaid';
+        $proofImagePath = null;
 
         if ($paymentMethod === 'gcash') {
             if (! $referenceNumber) {
                 return back()->withInput()->withErrors([
                     'reference_number' => 'A GCash reference number is required.',
                 ]);
+            }
+
+            if ($request->hasFile('proof_image')) {
+                $dir = public_path('images/payments');
+                if (! is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $file = $request->file('proof_image');
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+                $filename = 'gcash-'.Str::lower(Str::random(14)).'.'.$ext;
+                $file->move($dir, $filename);
+                $proofImagePath = '/images/payments/'.$filename;
             }
         } elseif ($paymentMethod === 'card') {
             $paymentStatus = 'paid';
@@ -155,7 +172,7 @@ class CheckoutOrderController extends Controller
         $isBuyNow = $request->boolean('buy_now') && $request->session()->has('buy_now_item');
         $buyNowItem = $isBuyNow ? $request->session()->get('buy_now_item') : null;
 
-        $order = DB::transaction(function () use ($validated, $paymentMethod, $paymentStatus, $referenceNumber, $userId, $isBuyNow, $buyNowItem) {
+        $order = DB::transaction(function () use ($validated, $paymentMethod, $paymentStatus, $referenceNumber, $proofImagePath, $userId, $isBuyNow, $buyNowItem) {
             $settings = Setting::current();
             $enabledMap = [
                 'cod' => (bool) $settings->payment_cod_enabled,
@@ -283,6 +300,7 @@ class CheckoutOrderController extends Controller
                 'method' => $paymentMethod,
                 'status' => $paymentStatus,
                 'reference_number' => $referenceNumber,
+                'proof_image' => $proofImagePath,
                 'amount' => $totalAmount,
             ]);
 
@@ -306,6 +324,8 @@ class CheckoutOrderController extends Controller
             $request->session()->forget('buy_now_item');
         }
 
+        OrderMailer::sendOrderUpdate($order, 'Order placed (Pending confirmation)');
+
         return redirect()
             ->route('orders.index')
             ->with('status', 'Order placed! Total: ₱'.number_format((float) $order->total_amount, 2));
@@ -314,21 +334,15 @@ class CheckoutOrderController extends Controller
     public function orders(Request $request): View
     {
         $orders = Order::query()
-            ->with(['latestPayment', 'items.variant.product'])
+            ->with(['latestPayment', 'items.variant.product', 'items.review', 'statusLogs.changedByUser'])
             ->where('user_id', Auth::id())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get();
-
-        $selectedOrder = null;
-        if ($orders->isNotEmpty()) {
-            $requestedId = (int) $request->query('order', 0);
-            $selectedOrder = $orders->firstWhere('id', $requestedId) ?? $orders->first();
-        }
+            ->paginate(10)
+            ->withQueryString();
 
         return view('store.orders', [
             'orders' => $orders,
-            'selectedOrder' => $selectedOrder,
         ]);
     }
 
@@ -390,8 +404,69 @@ class CheckoutOrderController extends Controller
                 ->update(['status' => 'refund_pending']);
         });
 
+        $order->refresh();
+        OrderMailer::sendOrderUpdate($order, 'Order cancelled', $reason);
+
         return redirect()
             ->route('orders.index', ['order' => $order->id])
             ->with('status', 'Order #'.$order->id.' has been cancelled.');
+    }
+
+    public function storeReview(Request $request, OrderItem $orderItem): RedirectResponse
+    {
+        $order = $orderItem->order()->firstOrFail();
+        if ($order->user_id !== Auth::id()) {
+            abort(404);
+        }
+
+        if ($order->status !== 'delivered') {
+            return back()->withErrors([
+                'review' => 'You can only review items from delivered orders.',
+            ]);
+        }
+
+        if ($orderItem->review()->exists()) {
+            return back()->withErrors([
+                'review' => 'You have already reviewed this item.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'tags' => ['nullable', 'array'],
+            'tags.*' => ['string', Rule::in(['Good quality', 'Looks great', 'Fits well', 'Delivered safely', 'Fast delivery'])],
+            'comment' => ['nullable', 'string', 'max:1000'],
+            'image' => ['nullable', 'image', 'max:3072'],
+        ]);
+
+        $imagePath = null;
+        if ($request->hasFile('image')) {
+            $dir = public_path('images/reviews');
+            if (! is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+            $file = $request->file('image');
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+            $filename = 'rev-'.Str::lower(Str::random(14)).'.'.$ext;
+            $file->move($dir, $filename);
+            $imagePath = '/images/reviews/'.$filename;
+        }
+
+        $variant = $orderItem->variant()->firstOrFail();
+
+        ProductReview::query()->create([
+            'product_id' => $variant->product_id,
+            'variant_id' => $variant->id,
+            'order_item_id' => $orderItem->id,
+            'user_id' => Auth::id(),
+            'rating' => (int) $validated['rating'],
+            'tags' => array_values($validated['tags'] ?? []),
+            'comment' => isset($validated['comment']) && trim($validated['comment']) !== '' ? trim($validated['comment']) : null,
+            'image_path' => $imagePath,
+        ]);
+
+        return redirect()
+            ->route('orders.index')
+            ->with('status', 'Thank you! Your review has been posted.');
     }
 }

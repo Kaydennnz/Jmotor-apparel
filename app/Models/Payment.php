@@ -12,6 +12,7 @@ class Payment extends Model
         'method',
         'status',
         'reference_number',
+        'proof_image',
         'amount',
     ];
 

@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockLog;
+use App\Services\OrderMailer;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -23,9 +24,9 @@ class StaffController extends Controller
 {
     private const TRANSITIONS = [
         'pending' => 'confirmed',
-        'confirmed' => 'packed',
-        'packed' => 'shipped',
-        'shipped' => 'delivered',
+        'confirmed' => 'shipped',
+        'shipped' => 'out_for_delivery',
+        'out_for_delivery' => 'delivered',
     ];
 
     public function orders(Request $request): View
@@ -45,7 +46,7 @@ class StaffController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
-        if (in_array($status, ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'], true)) {
+        if (in_array($status, ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'], true)) {
             $query->where('status', $status);
         }
 
@@ -151,6 +152,35 @@ class StaffController extends Controller
         ]);
     }
 
+    public function logs(Request $request): View
+    {
+        $tab = $request->query('tab', 'orders');
+        if (! in_array($tab, ['orders', 'stock'], true)) {
+            $tab = 'orders';
+        }
+
+        $orderLogs = OrderStatusLog::query()
+            ->with(['order', 'changedByUser'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(15, ['*'], 'order_page')
+            ->withQueryString();
+
+        $stockLogs = StockLog::query()
+            ->with(['variant.product', 'changedByUser'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(15, ['*'], 'stock_page')
+            ->withQueryString();
+
+        return view('panel.logs', [
+            'tab' => $tab,
+            'orderLogs' => $orderLogs,
+            'stockLogs' => $stockLogs,
+            'panelRole' => Auth::user()?->role === 'admin' ? 'admin' : 'staff',
+        ]);
+    }
+
     public function updateVariantStock(Request $request, ProductVariant $variant): RedirectResponse
     {
         if ($request->has('price')) {
@@ -208,9 +238,9 @@ class StaffController extends Controller
                 ]);
             }
 
-            if ($nextStatus === 'packed' && $payments->contains(fn (Payment $p) => $p->method === 'gcash' && $p->status === 'unpaid')) {
+            if ($nextStatus === 'shipped' && $payments->contains(fn (Payment $p) => $p->method === 'gcash' && $p->status === 'unpaid')) {
                 throw ValidationException::withMessages([
-                    'order' => 'GCash payment must be verified and marked paid before packing.',
+                    'order' => 'GCash payment must be verified and marked paid before shipping.',
                 ]);
             }
 
@@ -235,7 +265,17 @@ class StaffController extends Controller
             ]);
         });
 
-        return back()->with('status', "Order #{$order->id} updated to {$nextStatus}.");
+        $order->refresh();
+        $headline = match ($nextStatus) {
+            'confirmed' => 'Order confirmed',
+            'shipped' => 'Order shipped',
+            'out_for_delivery' => 'Out for delivery today',
+            'delivered' => 'Order delivered',
+            default => 'Order status updated',
+        };
+        OrderMailer::sendOrderUpdate($order, $headline);
+
+        return back()->with('status', "Order #{$order->id} updated to ".str_replace('_', ' ', $nextStatus).'.');
     }
 
     public function markPaid(Order $order): RedirectResponse
@@ -266,6 +306,9 @@ class StaffController extends Controller
                 'created_at' => now(),
             ]);
         });
+
+        $order->refresh();
+        OrderMailer::sendOrderUpdate($order, 'GCash payment verified');
 
         return back()->with('status', "Order #{$order->id} payment marked as paid.");
     }
@@ -318,6 +361,9 @@ class StaffController extends Controller
             ]);
         });
 
+        $order->refresh();
+        OrderMailer::sendOrderUpdate($order, 'Payment rejected & order cancelled', $reason);
+
         return back()->with('status', "Order #{$order->id} payment rejected and order cancelled.");
     }
 
@@ -350,6 +396,9 @@ class StaffController extends Controller
             ]);
         });
 
+        $order->refresh();
+        OrderMailer::sendOrderUpdate($order, 'Refund processed');
+
         return back()->with('status', "Order #{$order->id} marked as refunded.");
     }
 
@@ -366,7 +415,7 @@ class StaffController extends Controller
             $lockedOrder = Order::query()->where('id', $order->id)->lockForUpdate()->firstOrFail();
             $payments = Payment::query()->where('order_id', $lockedOrder->id)->lockForUpdate()->get();
 
-            if (! in_array($lockedOrder->status, ['pending', 'confirmed', 'packed'], true)) {
+            if (! in_array($lockedOrder->status, ['pending', 'confirmed'], true)) {
                 throw ValidationException::withMessages([
                     'order' => "An order with status {$lockedOrder->status} cannot be cancelled.",
                 ]);
@@ -395,6 +444,9 @@ class StaffController extends Controller
                 }
             }
         });
+
+        $order->refresh();
+        OrderMailer::sendOrderUpdate($order, 'Order cancelled', $reason);
 
         return back()->with('status', "Order #{$order->id} cancelled.");
     }

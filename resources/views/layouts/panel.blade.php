@@ -31,11 +31,17 @@
                     </a>
                     <a href="{{ route('admin.orders') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.orders') ? 'is-active' : '' }}">
-                        Orders
+                        <span>Orders</span>
+                        @if (($panelPendingOrdersCount ?? 0) > 0)
+                            <span class="cart-badge" style="margin-left: auto;">{{ $panelPendingOrdersCount }}</span>
+                        @endif
                     </a>
                     <a href="{{ route('admin.products') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.products') ? 'is-active' : '' }}">
-                        Products &amp; Stock
+                        <span>Products &amp; Stock</span>
+                        @if (($panelLowStockCount ?? 0) > 0)
+                            <span class="cart-badge" style="margin-left: auto; background: #b45309; color: #fff;">{{ $panelLowStockCount }}</span>
+                        @endif
                     </a>
                     <a href="{{ route('admin.categories') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.categories') ? 'is-active' : '' }}">
@@ -45,9 +51,17 @@
                        class="panel-nav-item {{ request()->routeIs('admin.staff') ? 'is-active' : '' }}">
                         Staff
                     </a>
+                    <a href="{{ route('admin.customers') }}"
+                       class="panel-nav-item {{ request()->routeIs('admin.customers') ? 'is-active' : '' }}">
+                        Customers
+                    </a>
                     <a href="{{ route('admin.reports') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.reports') ? 'is-active' : '' }}">
                         Reports
+                    </a>
+                    <a href="{{ route('panel.logs') }}"
+                       class="panel-nav-item {{ request()->routeIs('panel.logs') ? 'is-active' : '' }}">
+                        Activity Logs
                     </a>
                     <a href="{{ route('admin.settings') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.settings') ? 'is-active' : '' }}">
@@ -56,11 +70,21 @@
                 @else
                     <a href="{{ route('staff.orders') }}"
                        class="panel-nav-item {{ request()->routeIs('staff.orders') ? 'is-active' : '' }}">
-                        Orders
+                        <span>Orders</span>
+                        @if (($panelPendingOrdersCount ?? 0) > 0)
+                            <span class="cart-badge" style="margin-left: auto;">{{ $panelPendingOrdersCount }}</span>
+                        @endif
                     </a>
                     <a href="{{ route('staff.stock') }}"
                        class="panel-nav-item {{ request()->routeIs('staff.stock') ? 'is-active' : '' }}">
-                        Stock
+                        <span>Stock</span>
+                        @if (($panelLowStockCount ?? 0) > 0)
+                            <span class="cart-badge" style="margin-left: auto; background: #b45309; color: #fff;">{{ $panelLowStockCount }}</span>
+                        @endif
+                    </a>
+                    <a href="{{ route('panel.logs') }}"
+                       class="panel-nav-item {{ request()->routeIs('panel.logs') ? 'is-active' : '' }}">
+                        Activity Logs
                     </a>
                 @endif
             </nav>
@@ -141,7 +165,14 @@
             const form = e.target;
             if (!(form instanceof HTMLFormElement)) return;
             const message = form.dataset.confirm;
-            if (!message || form.dataset.confirmed === 'true') return;
+            if (!message || form.dataset.confirmed === 'true') {
+                if (form.method.toUpperCase() === 'POST') {
+                    form.querySelectorAll('button[type="submit"]').forEach(btn => {
+                        btn.disabled = true;
+                    });
+                }
+                return;
+            }
             e.preventDefault();
             pendingForm = form;
             msgEl.textContent = message;

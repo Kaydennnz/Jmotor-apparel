@@ -29,6 +29,7 @@ class CatalogController extends Controller
             ->with([
                 'category',
                 'variants' => fn ($vq) => $vq->where('is_active', true)->orderBy('size')->orderBy('color')->orderBy('id'),
+                'reviews' => fn ($rq) => $rq->with(['user', 'variant'])->orderByDesc('created_at')->orderByDesc('id'),
             ])
             ->where('is_active', true)
             ->orderBy('name');
@@ -47,6 +48,10 @@ class CatalogController extends Controller
         $products = $query->get()->map(function (Product $product) {
             $minPrice = $product->variants->min('price');
             $product->setAttribute('from_price', $minPrice !== null ? (float) $minPrice : null);
+            $reviewCount = $product->reviews->count();
+            $avgRating = $reviewCount > 0 ? round((float) $product->reviews->avg('rating'), 1) : null;
+            $product->setAttribute('review_count', $reviewCount);
+            $product->setAttribute('avg_rating', $avgRating);
 
             return $product;
         });
@@ -64,6 +69,17 @@ class CatalogController extends Controller
                 'description' => $product->description,
                 'imageUrl' => $product->image_url,
                 'categoryName' => $product->category?->name ?? '',
+                'avgRating' => $product->avg_rating,
+                'reviewCount' => $product->review_count,
+                'reviews' => $product->reviews->take(15)->map(fn ($r) => [
+                    'author' => $r->user?->display_name ?? 'Verified Rider',
+                    'variant' => trim(($r->variant?->size ?: 'Default').' · '.($r->variant?->color ?: 'Default')),
+                    'rating' => (int) $r->rating,
+                    'tags' => $r->tags ?? [],
+                    'comment' => $r->comment,
+                    'imageUrl' => $r->image_path,
+                    'date' => $r->created_at?->timezone('Asia/Manila')->format('M j, Y'),
+                ])->values(),
                 'variants' => $product->variants->map(fn ($v) => [
                     'id' => $v->id,
                     'size' => $v->size ?: 'One Size',

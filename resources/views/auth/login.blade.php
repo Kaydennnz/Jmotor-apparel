@@ -32,7 +32,10 @@
             <button class="add-button" type="submit">Login</button>
         </form>
 
-        <p class="auth-switch">New here? <a href="{{ route('register') }}">Create an account</a></p>
+        <p class="auth-switch" style="margin-bottom: 6px;">
+            <a href="{{ route('password.request') }}">Forgot your password?</a>
+        </p>
+        <p class="auth-switch" style="margin-top: 6px;">New here? <a href="{{ route('register') }}">Create an account</a></p>
     </section>
 </main>
 @endsection

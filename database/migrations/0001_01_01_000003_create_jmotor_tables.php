@@ -75,7 +75,7 @@ return new class extends Migration
             $table->string('recipient_name', 100);
             $table->string('recipient_phone', 20);
             $table->text('shipping_address');
-            $table->enum('status', ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'])->default('pending');
+            $table->enum('status', ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'])->default('pending');
             $table->decimal('total_amount', 10, 2);
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
@@ -106,8 +106,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('order_id')->constrained('orders')->restrictOnDelete();
             $table->foreignId('changed_by')->constrained('users')->restrictOnDelete();
-            $table->enum('old_status', ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'])->nullable();
-            $table->enum('new_status', ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled']);
+            $table->enum('old_status', ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'])->nullable();
+            $table->enum('new_status', ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled']);
             $table->string('reason', 500)->nullable();
             $table->timestamp('created_at')->useCurrent();
         });

@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AccountController extends Controller
@@ -28,15 +29,22 @@ class AccountController extends Controller
 
     public function updateProfile(Request $request): RedirectResponse
     {
+        $user = Auth::user();
         $validated = $request->validate([
             'display_name' => ['required', 'string', 'max:100'],
+            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
         ]);
 
-        Auth::user()->update([
+        $email = isset($validated['email']) && trim($validated['email']) !== ''
+            ? strtolower(trim($validated['email']))
+            : null;
+
+        $user->update([
             'display_name' => trim($validated['display_name']),
+            'email' => $email,
         ]);
 
-        return redirect()->route('account.show')->with('status', 'Profile name updated.');
+        return redirect()->route('account.show')->with('status', 'Profile updated.');
     }
 
     public function updatePassword(Request $request): RedirectResponse

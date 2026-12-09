@@ -32,6 +32,12 @@
                     <input id="acc-name" name="display_name" type="text" maxlength="100"
                            value="{{ old('display_name', $user->display_name) }}" required>
                 </div>
+                <div class="ui-field">
+                    <label for="acc-email">Email (optional)</label>
+                    <input id="acc-email" name="email" type="email" maxlength="255"
+                           placeholder="you@example.com"
+                           value="{{ old('email', $user->email) }}">
+                </div>
                 <button type="submit" class="add-button">Save profile</button>
             </form>
         </section>

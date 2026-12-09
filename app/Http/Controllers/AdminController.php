@@ -27,8 +27,8 @@ class AdminController extends Controller
     private const ORDER_STATUSES = [
         'pending',
         'confirmed',
-        'packed',
         'shipped',
+        'out_for_delivery',
         'delivered',
         'cancelled',
     ];
@@ -492,6 +492,44 @@ class AdminController extends Controller
         return back()->with('status', $nextActive ? 'Staff account reactivated.' : 'Staff account deactivated.');
     }
 
+    public function customers(Request $request): View
+    {
+        $q = trim((string) $request->query('q', ''));
+
+        $query = User::query()
+            ->where('role', 'customer')
+            ->withCount('orders')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('display_name', 'like', '%'.$q.'%')
+                    ->orWhere('phone', 'like', '%'.$q.'%')
+                    ->orWhere('email', 'like', '%'.$q.'%');
+            });
+        }
+
+        $customers = $query->paginate(12)->withQueryString();
+
+        return view('admin.customers', [
+            'customers' => $customers,
+            'q' => $q,
+        ]);
+    }
+
+    public function toggleCustomerActive(Request $request, User $user): RedirectResponse
+    {
+        if ($user->role !== 'customer') {
+            abort(404);
+        }
+
+        $nextActive = $request->boolean('is_active');
+        $user->update(['is_active' => $nextActive]);
+
+        return back()->with('status', $nextActive ? 'Customer account reactivated.' : 'Customer account deactivated.');
+    }
+
     public function reports(Request $request): View
     {
         [$range, $startDate, $endDate, $bounds] = $this->resolveReportBounds($request);
@@ -574,7 +612,8 @@ class AdminController extends Controller
             ->orderByDesc('revenue')
             ->orderByDesc('units_sold')
             ->orderBy('p.name')
-            ->get();
+            ->paginate(10, ['*'], 'product_page')
+            ->withQueryString();
 
         $byVariantQuery = DB::table('orders as o')
             ->joinSub($deliveredSub, 'dl', fn ($j) => $j->on('dl.order_id', '=', 'o.id'))
@@ -590,8 +629,39 @@ class AdminController extends Controller
             ->orderByDesc('units_sold')
             ->orderBy('p.name')
             ->orderBy('pv.id')
-            ->paginate(10)
+            ->paginate(10, ['*'], 'variant_page')
             ->withQueryString();
+
+        $cancelledQuery = DB::table('orders')->where('status', 'cancelled');
+        if ($bounds) {
+            $cancelledQuery->whereBetween('created_at', $bounds);
+        }
+        $cancelledSummary = $cancelledQuery->selectRaw('
+            COUNT(*) as cancelled_count,
+            COALESCE(SUM(total_amount), 0) as cancelled_amount
+        ')->first();
+
+        $refundQuery = DB::table('payments as pm')
+            ->whereIn('pm.status', ['refund_pending', 'refunded']);
+        if ($bounds) {
+            $refundQuery->whereBetween('pm.updated_at', $bounds);
+        }
+        $refundSummary = $refundQuery->selectRaw('
+            COALESCE(SUM(CASE WHEN pm.status = "refund_pending" THEN 1 ELSE 0 END), 0) as pending_count,
+            COALESCE(SUM(CASE WHEN pm.status = "refund_pending" THEN pm.amount ELSE 0 END), 0) as pending_amount,
+            COALESCE(SUM(CASE WHEN pm.status = "refunded" THEN 1 ELSE 0 END), 0) as refunded_count,
+            COALESCE(SUM(CASE WHEN pm.status = "refunded" THEN pm.amount ELSE 0 END), 0) as refunded_amount
+        ')->first();
+
+        $threshold = (int) Setting::current()->low_stock_threshold;
+        $lowStockVariants = ProductVariant::query()
+            ->with('product.category')
+            ->where('is_active', true)
+            ->where('stock', '<=', $threshold)
+            ->orderBy('stock')
+            ->orderBy('id')
+            ->limit(25)
+            ->get();
 
         return view('admin.reports', [
             'range' => $range,
@@ -600,6 +670,14 @@ class AdminController extends Controller
             'totalSales' => (float) ($totals->total_sales ?? 0),
             'totalUnits' => (int) ($totals->total_units ?? 0),
             'deliveredOrderCount' => (int) ($totals->delivered_orders ?? 0),
+            'cancelledCount' => (int) ($cancelledSummary->cancelled_count ?? 0),
+            'cancelledAmount' => (float) ($cancelledSummary->cancelled_amount ?? 0),
+            'refundPendingCount' => (int) ($refundSummary->pending_count ?? 0),
+            'refundPendingAmount' => (float) ($refundSummary->pending_amount ?? 0),
+            'refundedCount' => (int) ($refundSummary->refunded_count ?? 0),
+            'refundedAmount' => (float) ($refundSummary->refunded_amount ?? 0),
+            'lowStockThreshold' => $threshold,
+            'lowStockVariants' => $lowStockVariants,
             'orderCounts' => $orderCounts,
             'byCategory' => $byCategory,
             'byPaymentMethod' => $byPaymentMethod,
@@ -682,6 +760,16 @@ class AdminController extends Controller
             'gcash_number.regex' => 'GCash number must be an 11-digit Philippine mobile number (09XXXXXXXXX).',
         ]);
 
+        $codEnabled = $request->boolean('payment_cod_enabled');
+        $gcashEnabled = $request->boolean('payment_gcash_enabled');
+        $cardEnabled = $request->boolean('payment_card_enabled');
+
+        if (! $codEnabled && ! $gcashEnabled && ! $cardEnabled) {
+            return back()
+                ->withInput()
+                ->withErrors(['payment_cod_enabled' => 'At least one payment method must remain enabled.']);
+        }
+
         Setting::query()->updateOrCreate(
             ['id' => 1],
             [
@@ -691,9 +779,9 @@ class AdminController extends Controller
                 'gcash_name' => trim($validated['gcash_name']),
                 'gcash_number' => trim($validated['gcash_number']),
                 'low_stock_threshold' => (int) $validated['low_stock_threshold'],
-                'payment_cod_enabled' => $request->boolean('payment_cod_enabled'),
-                'payment_gcash_enabled' => $request->boolean('payment_gcash_enabled'),
-                'payment_card_enabled' => $request->boolean('payment_card_enabled'),
+                'payment_cod_enabled' => $codEnabled,
+                'payment_gcash_enabled' => $gcashEnabled,
+                'payment_card_enabled' => $cardEnabled,
             ]
         );
 

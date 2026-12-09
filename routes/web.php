@@ -30,6 +30,11 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('active')->name('logout');
 
+Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
+Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email');
+Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
+
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
 Route::post('/register/request-code', [AuthController::class, 'requestCode'])->name('register.request-code');
 Route::post('/register/verify-code', [AuthController::class, 'verifyCode'])->name('register.verify-code');
@@ -49,6 +54,7 @@ Route::middleware('role:customer')->group(function () {
 
     Route::get('/orders', [CheckoutOrderController::class, 'orders'])->name('orders.index');
     Route::post('/orders/{order}/cancel', [CheckoutOrderController::class, 'cancelOrder'])->name('orders.cancel');
+    Route::post('/orders/items/{orderItem}/review', [CheckoutOrderController::class, 'storeReview'])->name('orders.items.review');
 
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
@@ -68,6 +74,7 @@ Route::middleware('role:staff,admin')->group(function () {
     Route::post('/panel/orders/{order}/mark-refunded', [StaffController::class, 'markRefunded'])->name('panel.orders.mark-refunded');
     Route::post('/panel/orders/{order}/cancel', [StaffController::class, 'cancelOrder'])->name('panel.orders.cancel');
     Route::get('/panel/orders/{order}/receipt', [StaffController::class, 'receipt'])->name('panel.orders.receipt');
+    Route::get('/panel/logs', [StaffController::class, 'logs'])->name('panel.logs');
 });
 
 // Admin Panel
@@ -90,6 +97,9 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::post('/staff', [AdminController::class, 'storeStaff'])->name('staff.store');
     Route::patch('/staff/{user}', [AdminController::class, 'updateStaff'])->name('staff.update');
     Route::patch('/staff/{user}/active', [AdminController::class, 'toggleStaffActive'])->name('staff.active');
+
+    Route::get('/customers', [AdminController::class, 'customers'])->name('customers');
+    Route::patch('/customers/{user}/active', [AdminController::class, 'toggleCustomerActive'])->name('customers.active');
 
     Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
     Route::get('/reports/export', [AdminController::class, 'exportReportsCsv'])->name('reports.export');

@@ -44,6 +44,14 @@
             <p class="dashboard-stat-label">Delivered orders</p>
             <p class="dashboard-stat-value">{{ $deliveredOrderCount }}</p>
         </section>
+        <section class="admin-card dashboard-stat-card">
+            <p class="dashboard-stat-label">Cancelled ({{ $cancelledCount }})</p>
+            <p class="dashboard-stat-value">₱{{ number_format($cancelledAmount, 2) }}</p>
+        </section>
+        <section class="admin-card dashboard-stat-card">
+            <p class="dashboard-stat-label">Refunds (Pending {{ $refundPendingCount }} / Done {{ $refundedCount }})</p>
+            <p class="dashboard-stat-value">₱{{ number_format($refundPendingAmount + $refundedAmount, 2) }}</p>
+        </section>
     </div>
 
     <div class="admin-report-grid" style="margin-top: 18px;">
@@ -119,11 +127,38 @@
                     <tbody>
                         @foreach ($byProduct as $idx => $prod)
                             <tr>
-                                <td>#{{ $idx + 1 }}</td>
+                                <td>#{{ ($byProduct->currentPage() - 1) * $byProduct->perPage() + $idx + 1 }}</td>
                                 <td>{{ $prod->product_name }}</td>
                                 <td>{{ $prod->category_name }}</td>
                                 <td>{{ $prod->units_sold }}</td>
                                 <td>₱{{ number_format((float) $prod->revenue, 2) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @include('partials.pagination', ['paginator' => $byProduct])
+        @endif
+    </section>
+
+    <section class="admin-card report-table-card" style="margin-top: 18px;">
+        <h2>Low-stock inventory alert (&le; {{ $lowStockThreshold }} units)</h2>
+        @if ($lowStockVariants->isEmpty())
+            <p class="admin-empty">All active variants are above the low-stock threshold.</p>
+        @else
+            <div class="table-scroll">
+                <table class="panel-table">
+                    <thead>
+                        <tr><th>Product</th><th>Variant</th><th>Category</th><th>Stock</th><th>Price</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($lowStockVariants as $lv)
+                            <tr>
+                                <td>{{ $lv->product?->name ?? 'Product' }}</td>
+                                <td>{{ $lv->size ?: 'Default size' }} · {{ $lv->color ?: 'Default color' }}</td>
+                                <td>{{ $lv->product?->category?->name ?? '—' }}</td>
+                                <td><span class="status-badge {{ $lv->stock === 0 ? 'status-cancelled' : 'status-pending' }}">{{ $lv->stock }}</span></td>
+                                <td>₱{{ number_format((float) $lv->price, 2) }}</td>
                             </tr>
                         @endforeach
                     </tbody>

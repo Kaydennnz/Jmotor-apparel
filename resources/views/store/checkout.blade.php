@@ -34,6 +34,7 @@
                 <h2>Shipping address</h2>
 
                 <form id="checkout-form" method="POST" action="{{ route('checkout.place') }}"
+                      enctype="multipart/form-data"
                       data-confirm="Place this order for ₱{{ number_format($total, 2) }}?">
                     @csrf
                     @if (! empty($isBuyNow))
@@ -78,6 +79,9 @@
                                 <label for="reference-number">GCash reference number</label>
                                 <input id="reference-number" name="reference_number" type="text" maxlength="255"
                                        value="{{ old('reference_number') }}">
+
+                                <label for="gcash-proof-image" style="margin-top: 8px; display: block;">Receipt screenshot (optional, max 3MB)</label>
+                                <input id="gcash-proof-image" name="proof_image" type="file" accept="image/*">
                             </div>
                         @endif
 

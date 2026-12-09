@@ -7,7 +7,11 @@ use App\Models\VerificationCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -192,8 +196,13 @@ class AuthController extends Controller
             'middle_name' => ['nullable', 'string', 'max:30'],
             'last_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
             'display_name' => ['nullable', 'string', 'max:100'],
+            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
+
+        $email = isset($validated['email']) && trim($validated['email']) !== ''
+            ? strtolower(trim($validated['email']))
+            : null;
 
         $fullName = isset($validated['first_name'])
             ? trim(implode(' ', array_filter([
@@ -213,6 +222,7 @@ class AuthController extends Controller
 
         $user = User::query()->create([
             'phone' => $phone,
+            'email' => $email,
             'password_hash' => $validated['password'],
             'display_name' => mb_substr($fullName, 0, 100),
             'role' => 'customer',
@@ -225,6 +235,115 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         return redirect()->route('catalog');
+    }
+
+    public function showForgotPassword(): View|RedirectResponse
+    {
+        if (Auth::check()) {
+            return $this->redirectForRole(Auth::user()->role);
+        }
+
+        return view('auth.forgot-password');
+    }
+
+    public function sendResetLink(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = User::query()
+            ->where('email', $email)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $user) {
+            return back()->with('status', 'If an active account with that email exists, a password reset link has been sent.');
+        }
+
+        $plainToken = Str::random(64);
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $email],
+            [
+                'token' => Hash::make($plainToken),
+                'created_at' => now(),
+            ]
+        );
+
+        $resetUrl = route('password.reset', ['token' => $plainToken, 'email' => $email]);
+        $sentRealEmail = false;
+
+        try {
+            if (config('mail.default') !== 'log') {
+                Mail::raw(
+                    "Hello {$user->display_name},\n\nWe received a request to reset your Jmotor Apparel password.\n\nReset your password here:\n{$resetUrl}\n\nThis link expires in 60 minutes. If you did not request this, you can ignore this email.",
+                    function ($message) use ($email, $user) {
+                        $message->to($email, $user->display_name)
+                            ->subject('Reset Your Jmotor Apparel Password');
+                    }
+                );
+                $sentRealEmail = true;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Password reset email failed; using fallback notice.', [
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        $redirect = back()->with('status', 'If an active account with that email exists, a password reset link has been sent.');
+        if (! $sentRealEmail && config('jmotor.otp_mode') === 'demo') {
+            $redirect->with('demo_reset_url', $resetUrl);
+        }
+
+        return $redirect;
+    }
+
+    public function showResetPassword(Request $request, string $token): View|RedirectResponse
+    {
+        if (Auth::check()) {
+            return $this->redirectForRole(Auth::user()->role);
+        }
+
+        return view('auth.reset-password', [
+            'token' => $token,
+            'email' => (string) $request->query('email', ''),
+        ]);
+    }
+
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $record = DB::table('password_reset_tokens')->where('email', $email)->first();
+
+        if (! $record || ! Hash::check($validated['token'], $record->token)) {
+            return back()->withInput($request->only('email'))
+                ->withErrors(['email' => 'This password reset link is invalid or has expired.']);
+        }
+
+        if ($record->created_at && now()->parse($record->created_at)->lt(now()->subMinutes(60))) {
+            DB::table('password_reset_tokens')->where('email', $email)->delete();
+
+            return back()->withInput($request->only('email'))
+                ->withErrors(['email' => 'This password reset link has expired. Please request a new one.']);
+        }
+
+        $user = User::query()->where('email', $email)->where('is_active', true)->first();
+        if (! $user) {
+            return back()->withErrors(['email' => 'Account not found or inactive.']);
+        }
+
+        $user->update(['password_hash' => $validated['password']]);
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
+
+        return redirect()->route('login')->with('status', 'Your password has been reset. You can now log in.');
     }
 
     private function redirectForRole(string $role): RedirectResponse

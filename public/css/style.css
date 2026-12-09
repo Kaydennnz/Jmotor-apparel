@@ -1823,8 +1823,8 @@ select {
 }
 
 .status-confirmed,
-.status-packed,
-.status-shipped {
+.status-shipped,
+.status-out_for_delivery {
   background: #e1effe;
   color: #1e429f;
 }
