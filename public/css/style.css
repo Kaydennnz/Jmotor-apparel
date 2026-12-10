@@ -3483,3 +3483,85 @@ body {
 .checkout-button:hover {
   background: #1e293b;
 }
+
+
+/* ==========================================================================
+   Color Harmony Fix (60-30-10: Neutral #F7F8F7 / Forest #18261F / Olive #5C7C29)
+   ========================================================================== */
+.topbar .topbar-search input {
+  background: #f3f5f3;
+  border: 1px solid #d7ddd8;
+  color: #18261f;
+  border-radius: 999px;
+}
+
+.topbar .topbar-search input::placeholder {
+  color: #6b7870;
+}
+
+.topbar .topbar-search input:focus {
+  background: #ffffff;
+  border-color: #18261f;
+}
+
+.topbar .topbar-search button {
+  background: #18261f;
+  color: #ffffff;
+  border: 1px solid #18261f;
+  border-radius: 999px;
+}
+
+.topbar .topbar-search button:hover {
+  background: #263b30;
+}
+
+.topbar .brand span {
+  color: #5c7c29;
+}
+
+.intro.store-hero {
+  background: linear-gradient(135deg, #18261f 0%, #24382e 100%);
+  border: 1px solid #18261f;
+}
+
+.intro.store-hero h1 {
+  color: #ffffff;
+}
+
+.intro.store-hero p {
+  color: #d6dfd9;
+}
+
+.filter-button[aria-pressed="true"] {
+  background: #18261f;
+  border-color: #18261f;
+  color: #ffffff;
+}
+
+.add-button,
+.checkout-button {
+  background: #18261f;
+}
+
+.add-button:hover,
+.checkout-button:hover {
+  background: #263b30;
+}
+
+.panel-sidebar {
+  background: #16221c;
+  border-right: 1px solid #24362d;
+}
+
+.panel-sidebar .brand span {
+  color: #9ec45a;
+}
+
+.panel-nav-item.is-active {
+  background: #23352c;
+  box-shadow: inset 3px 0 0 #9ec45a;
+}
+
+.dashboard-stat-value {
+  color: #18261f;
+}
