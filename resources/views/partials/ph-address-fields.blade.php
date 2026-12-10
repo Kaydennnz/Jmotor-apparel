@@ -19,10 +19,13 @@
                    value="{{ $recNameVal }}" required>
         </div>
         <div class="ui-field">
-            <label for="{{ $addrPrefix }}-rec-phone">Phone number</label>
-            <input id="{{ $addrPrefix }}-rec-phone" name="recipient_phone" type="tel" inputmode="numeric"
-                   pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX"
-                   value="{{ $recPhoneVal }}" required>
+            <label for="{{ $addrPrefix }}-rec-phone">Philippine mobile number</label>
+            <div class="phone-input-wrap">
+                <span class="phone-prefix">+63</span>
+                <input id="{{ $addrPrefix }}-rec-phone" name="recipient_phone" type="tel" inputmode="numeric"
+                       pattern="9[0-9]{9}" maxlength="10" placeholder="9XXXXXXXXX"
+                       value="{{ \App\Support\PhoneHelper::toTenDigits($recPhoneVal) }}" required>
+            </div>
         </div>
     </div>
 

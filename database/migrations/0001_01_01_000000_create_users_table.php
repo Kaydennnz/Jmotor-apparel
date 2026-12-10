@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('phone', 20)->nullable()->unique('uq_users_phone');
+            $table->string('username', 50)->nullable()->unique('uq_users_username');
             $table->string('email', 255)->nullable()->unique('uq_users_email');
             $table->string('google_id', 255)->nullable()->unique('uq_users_google_id');
             $table->string('password_hash', 255)->nullable();
@@ -18,6 +19,9 @@ return new class extends Migration
             $table->enum('role', ['customer', 'staff', 'admin'])->default('customer');
             $table->boolean('phone_verified')->default(false);
             $table->boolean('is_active')->default(true);
+            $table->boolean('must_change_password')->default(false);
+            $table->time('shift_start')->nullable()->default('08:00:00');
+            $table->time('shift_end')->nullable()->default('17:00:00');
             $table->rememberToken();
             $table->timestamp('created_at')->useCurrent();
             $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();

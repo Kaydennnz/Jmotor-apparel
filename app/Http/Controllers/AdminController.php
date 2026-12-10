@@ -9,14 +9,17 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
+use App\Models\StaffAttendance;
 use App\Models\StockLog;
 use App\Models\User;
+use App\Support\PhoneHelper;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -435,30 +438,65 @@ class AdminController extends Controller
 
         $staff = $query->get();
 
+        $admins = User::query()
+            ->where('role', 'admin')
+            ->where('is_active', true)
+            ->orderBy('display_name')
+            ->get();
+
+        $activeStaff = User::query()
+            ->where('role', 'staff')
+            ->where('is_active', true)
+            ->orderBy('display_name')
+            ->get();
+
         return view('admin.staff', [
             'staff' => $staff,
             'statusFilter' => $statusFilter,
+            'admins' => $admins,
+            'activeStaff' => $activeStaff,
         ]);
     }
 
     public function storeStaff(Request $request): RedirectResponse
     {
+        if ($request->filled('phone')) {
+            $request->merge(['phone' => PhoneHelper::normalize((string) $request->input('phone'))]);
+        }
+
         $validated = $request->validate([
             'display_name' => ['required', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
+            'username' => ['required_without:phone', 'nullable', 'string', 'regex:/^[a-zA-Z0-9_.-]{3,50}$/', 'unique:users,username'],
+            'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
+            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
+            'shift_start' => ['nullable', 'date_format:H:i'],
+            'shift_end' => ['nullable', 'date_format:H:i'],
         ], [
-            'phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'username.regex' => 'Username must be 3–50 characters (letters, numbers, _, ., -).',
+            'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
             'phone.unique' => 'Phone number is already registered.',
         ]);
 
+        $email = isset($validated['email']) && trim($validated['email']) !== ''
+            ? strtolower(trim($validated['email']))
+            : null;
+        $username = isset($validated['username']) && trim($validated['username']) !== ''
+            ? trim($validated['username'])
+            : null;
+
         User::query()->create([
-            'phone' => $validated['phone'],
+            'username' => $username,
+            'phone' => ($validated['phone'] ?? null) ?: null,
+            'email' => $email,
             'password_hash' => $validated['password'],
             'display_name' => trim($validated['display_name']),
             'role' => 'staff',
-            'phone_verified' => true,
+            'phone_verified' => ! empty($validated['phone']),
             'is_active' => true,
+            'must_change_password' => true,
+            'shift_start' => ! empty($validated['shift_start']) ? $validated['shift_start'].':00' : '08:00:00',
+            'shift_end' => ! empty($validated['shift_end']) ? $validated['shift_end'].':00' : '17:00:00',
         ]);
 
         return redirect()->route('admin.staff')->with('status', 'Staff account created.');
@@ -470,26 +508,123 @@ class AdminController extends Controller
             abort(404);
         }
 
+        if ($request->filled('phone')) {
+            $request->merge(['phone' => PhoneHelper::normalize((string) $request->input('phone'))]);
+        }
+
         $validated = $request->validate([
             'display_name' => ['required', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone,'.$user->id],
+            'username' => ['required_without:phone', 'nullable', 'string', 'regex:/^[a-zA-Z0-9_.-]{3,50}$/', 'unique:users,username,'.$user->id],
+            'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone,'.$user->id],
+            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'password' => ['nullable', 'string', 'min:8'],
+            'shift_start' => ['nullable', 'date_format:H:i'],
+            'shift_end' => ['nullable', 'date_format:H:i'],
         ], [
-            'phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'username.regex' => 'Username must be 3–50 characters (letters, numbers, _, ., -).',
+            'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
             'phone.unique' => 'Phone number is already registered.',
         ]);
 
+        $email = isset($validated['email']) && trim($validated['email']) !== ''
+            ? strtolower(trim($validated['email']))
+            : null;
+        $username = isset($validated['username']) && trim($validated['username']) !== ''
+            ? trim($validated['username'])
+            : null;
+
         $updates = [
             'display_name' => trim($validated['display_name']),
-            'phone' => $validated['phone'],
+            'username' => $username,
+            'phone' => ($validated['phone'] ?? null) ?: null,
+            'email' => $email,
+            'shift_start' => ! empty($validated['shift_start']) ? $validated['shift_start'].':00' : ($user->shift_start ?: '08:00:00'),
+            'shift_end' => ! empty($validated['shift_end']) ? $validated['shift_end'].':00' : ($user->shift_end ?: '17:00:00'),
         ];
         if (! empty($validated['password'])) {
             $updates['password_hash'] = $validated['password'];
+            $updates['must_change_password'] = true;
         }
 
         $user->update($updates);
 
         return redirect()->route('admin.staff')->with('status', 'Staff account updated.');
+    }
+
+    public function transferAdmin(Request $request): RedirectResponse
+    {
+        $currentAdmin = Auth::user();
+        $mode = $request->input('mode') === 'promote' ? 'promote' : 'create';
+        $transferAction = $request->input('transfer_action') === 'deactivate_self' ? 'deactivate_self' : 'coadmin';
+
+        $rules = [
+            'current_password' => ['required', 'string'],
+            'mode' => ['required', 'in:promote,create'],
+            'transfer_action' => ['required', 'in:coadmin,deactivate_self'],
+        ];
+
+        if ($mode === 'promote') {
+            $rules['staff_id'] = ['required', 'integer', 'exists:users,id'];
+        } else {
+            $rules['display_name'] = ['required', 'string', 'max:100'];
+            $rules['username'] = ['required', 'string', 'regex:/^[a-zA-Z0-9_.-]{3,50}$/', 'unique:users,username'];
+            $rules['email'] = ['nullable', 'string', 'email', 'max:255', 'unique:users,email'];
+            $rules['password'] = ['required', 'string', 'min:8'];
+        }
+
+        $validated = $request->validate($rules);
+
+        if (! $currentAdmin->password_hash || ! Hash::check($validated['current_password'], $currentAdmin->password_hash)) {
+            return back()->withErrors(['current_password' => 'Your current admin password is incorrect.']);
+        }
+
+        DB::transaction(function () use ($mode, $transferAction, $validated, $currentAdmin) {
+            if ($mode === 'promote') {
+                $target = User::query()
+                    ->where('id', $validated['staff_id'])
+                    ->where('role', 'staff')
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $target) {
+                    throw ValidationException::withMessages([
+                        'staff_id' => 'Selected staff account must be active.',
+                    ]);
+                }
+
+                $target->update(['role' => 'admin']);
+            } else {
+                $email = isset($validated['email']) && trim($validated['email']) !== ''
+                    ? strtolower(trim($validated['email']))
+                    : null;
+
+                User::query()->create([
+                    'username' => trim($validated['username']),
+                    'email' => $email,
+                    'password_hash' => $validated['password'],
+                    'display_name' => trim($validated['display_name']),
+                    'role' => 'admin',
+                    'phone_verified' => false,
+                    'is_active' => true,
+                ]);
+            }
+
+            if ($transferAction === 'deactivate_self') {
+                User::query()->where('id', $currentAdmin->id)->update(['is_active' => false]);
+            }
+        });
+
+        if ($transferAction === 'deactivate_self') {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('panel.login')
+                ->with('status', 'Admin ownership transferred and your old admin account has been deactivated.');
+        }
+
+        return redirect()->route('admin.staff')->with('status', 'Co-admin access granted.');
     }
 
     public function toggleStaffActive(Request $request, User $user): RedirectResponse
@@ -521,6 +656,48 @@ class AdminController extends Controller
         });
 
         return back()->with('status', $nextActive ? 'Staff account reactivated.' : 'Staff account deactivated.');
+    }
+
+    public function attendance(Request $request): View
+    {
+        $nowManila = Carbon::now('Asia/Manila');
+        $today = $nowManila->toDateString();
+
+        $onDutyToday = StaffAttendance::query()
+            ->with('user')
+            ->whereDate('work_date', $today)
+            ->whereNull('time_out')
+            ->orderBy('time_in')
+            ->get();
+
+        $staffFilter = $request->filled('staff_id') && ctype_digit((string) $request->query('staff_id'))
+            ? (int) $request->query('staff_id')
+            : null;
+        $dateFilter = trim((string) $request->query('date', ''));
+
+        $historyQuery = StaffAttendance::query()
+            ->with('user')
+            ->orderByDesc('work_date')
+            ->orderByDesc('time_in');
+
+        if ($staffFilter) {
+            $historyQuery->where('user_id', $staffFilter);
+        }
+        if ($dateFilter !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFilter)) {
+            $historyQuery->whereDate('work_date', $dateFilter);
+        }
+
+        $history = $historyQuery->paginate(15)->withQueryString();
+        $staffList = User::query()->where('role', 'staff')->orderBy('display_name')->get();
+
+        return view('admin.attendance', [
+            'nowManila' => $nowManila,
+            'onDutyToday' => $onDutyToday,
+            'history' => $history,
+            'staffList' => $staffList,
+            'staffFilter' => $staffFilter,
+            'dateFilter' => $dateFilter,
+        ]);
     }
 
     public function customers(Request $request): View

@@ -8,6 +8,7 @@ use App\Models\OrderStatusLog;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\StaffAttendance;
 use App\Models\StockLog;
 use App\Services\OrderMailer;
 use Carbon\Carbon;
@@ -15,7 +16,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -179,6 +184,254 @@ class StaffController extends Controller
             'stockLogs' => $stockLogs,
             'panelRole' => Auth::user()?->role === 'admin' ? 'admin' : 'staff',
         ]);
+    }
+
+    public function account(): View
+    {
+        return view('panel.account', [
+            'user' => Auth::user(),
+            'panelRole' => Auth::user()?->role === 'admin' ? 'admin' : 'staff',
+        ]);
+    }
+
+    public function updateAccountProfile(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $validated = $request->validate([
+            'display_name' => ['required', 'string', 'max:100'],
+            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+        ]);
+
+        $email = isset($validated['email']) && trim($validated['email']) !== ''
+            ? strtolower(trim($validated['email']))
+            : null;
+
+        $user->update([
+            'display_name' => trim($validated['display_name']),
+            'email' => $email,
+        ]);
+
+        return redirect()->route('panel.account')->with('status', 'Account profile updated.');
+    }
+
+    public function updateAccountPassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = Auth::user();
+        if (! $user->password_hash || ! Hash::check($validated['current_password'], $user->password_hash)) {
+            return back()->withErrors([
+                'current_password' => 'Your current password is incorrect.',
+            ]);
+        }
+
+        $user->update([
+            'password_hash' => $validated['password'],
+        ]);
+
+        return redirect()->route('panel.account')->with('status', 'Password updated.');
+    }
+
+    public function showFirstSetup(Request $request): View|RedirectResponse
+    {
+        $user = Auth::user();
+        if (! $user->must_change_password) {
+            return redirect()->route($user->role === 'admin' ? 'admin.dashboard' : 'staff.orders');
+        }
+
+        return view('panel.first-setup', [
+            'user' => $user,
+            'pendingEmail' => $request->session()->get('pending_staff_setup_email'),
+            'demoCode' => $request->session()->get('demo_staff_setup_code'),
+        ]);
+    }
+
+    public function sendFirstSetupCode(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        if (Cache::has("staff_setup_cooldown:{$user->id}")) {
+            return back()->withInput()->withErrors([
+                'email' => 'Please wait 60 seconds before requesting another verification code.',
+            ]);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        Cache::put("staff_setup_otp:{$user->id}", [
+            'email' => $email,
+            'code_hash' => Hash::make($code),
+            'attempts' => 0,
+        ], now()->addMinutes(10));
+        Cache::put("staff_setup_cooldown:{$user->id}", true, now()->addSeconds(60));
+
+        $sentReal = false;
+        try {
+            if (config('mail.default') !== 'log') {
+                Mail::raw(
+                    "Hello {$user->display_name},\n\nYour Jmotor Apparel staff verification code is: {$code}\n\nThis code expires in 10 minutes.",
+                    function ($message) use ($email, $user) {
+                        $message->to($email, $user->display_name)
+                            ->subject('Jmotor Apparel — Staff Email Verification Code');
+                    }
+                );
+                $sentReal = true;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Staff first-setup email OTP failed; using fallback.', [
+                'user_id' => $user->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        $request->session()->put('pending_staff_setup_email', $email);
+        if (! $sentReal && config('jmotor.otp_mode') === 'demo') {
+            $request->session()->put('demo_staff_setup_code', $code);
+        } else {
+            $request->session()->forget('demo_staff_setup_code');
+        }
+
+        return redirect()->route('panel.first-setup')->with('status', 'Verification code sent to '.$email.'.');
+    }
+
+    public function completeFirstSetup(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $pendingEmail = $request->session()->get('pending_staff_setup_email');
+        if (! $pendingEmail) {
+            return redirect()->route('panel.first-setup')->withErrors([
+                'email' => 'Please verify your email address first.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'code.regex' => 'Enter a valid six-digit verification code.',
+        ]);
+
+        $record = Cache::get("staff_setup_otp:{$user->id}");
+        if (! is_array($record) || ($record['email'] ?? '') !== $pendingEmail || empty($record['code_hash'])) {
+            return back()->withErrors(['code' => 'Verification code is invalid or expired.']);
+        }
+
+        if (($record['attempts'] ?? 0) >= 5) {
+            return back()->withErrors(['code' => 'Too many verification attempts. Request a new code.']);
+        }
+
+        if (! Hash::check($validated['code'], $record['code_hash'])) {
+            $record['attempts'] = ($record['attempts'] ?? 0) + 1;
+            Cache::put("staff_setup_otp:{$user->id}", $record, now()->addMinutes(10));
+
+            return back()->withErrors(['code' => 'Verification code is incorrect.']);
+        }
+
+        $user->update([
+            'email' => $pendingEmail,
+            'password_hash' => $validated['password'],
+            'must_change_password' => false,
+        ]);
+
+        Cache::forget("staff_setup_otp:{$user->id}");
+        Cache::forget("staff_setup_cooldown:{$user->id}");
+        $request->session()->forget(['pending_staff_setup_email', 'demo_staff_setup_code']);
+
+        return redirect()->route('staff.orders')->with('status', 'Account setup complete! Welcome to Jmotor Apparel.');
+    }
+
+    public function resetFirstSetupEmail(Request $request): RedirectResponse
+    {
+        $request->session()->forget(['pending_staff_setup_email', 'demo_staff_setup_code']);
+
+        return redirect()->route('panel.first-setup');
+    }
+
+    public function attendance(): View
+    {
+        $user = Auth::user();
+        $nowManila = Carbon::now('Asia/Manila');
+        $today = $nowManila->toDateString();
+
+        $todayRecord = StaffAttendance::query()
+            ->where('user_id', $user->id)
+            ->whereDate('work_date', $today)
+            ->first();
+
+        $history = StaffAttendance::query()
+            ->where('user_id', $user->id)
+            ->orderByDesc('work_date')
+            ->orderByDesc('id')
+            ->limit(14)
+            ->get();
+
+        return view('staff.attendance', [
+            'user' => $user,
+            'nowManila' => $nowManila,
+            'todayRecord' => $todayRecord,
+            'history' => $history,
+            'panelRole' => $user->role === 'admin' ? 'admin' : 'staff',
+        ]);
+    }
+
+    public function timeIn(): RedirectResponse
+    {
+        $user = Auth::user();
+        $nowManila = Carbon::now('Asia/Manila');
+        $today = $nowManila->toDateString();
+
+        $existing = StaffAttendance::query()
+            ->where('user_id', $user->id)
+            ->whereDate('work_date', $today)
+            ->first();
+
+        if ($existing) {
+            return back()->withErrors(['attendance' => 'You have already timed in today.']);
+        }
+
+        $shiftStartStr = substr((string) ($user->shift_start ?: '08:00:00'), 0, 8);
+        $shiftStartToday = Carbon::createFromFormat('Y-m-d H:i:s', "{$today} {$shiftStartStr}", 'Asia/Manila');
+        $status = $nowManila->gt($shiftStartToday->copy()->addMinutes(5)) ? 'late' : 'on_time';
+
+        StaffAttendance::query()->create([
+            'user_id' => $user->id,
+            'work_date' => $today,
+            'time_in' => $nowManila->copy()->utc(),
+            'status' => $status,
+            'created_at' => $nowManila->copy()->utc(),
+        ]);
+
+        return back()->with('status', 'Timed in at '.$nowManila->format('g:i A').' (PH Time).');
+    }
+
+    public function timeOut(): RedirectResponse
+    {
+        $user = Auth::user();
+        $nowManila = Carbon::now('Asia/Manila');
+        $today = $nowManila->toDateString();
+
+        $record = StaffAttendance::query()
+            ->where('user_id', $user->id)
+            ->whereDate('work_date', $today)
+            ->whereNull('time_out')
+            ->first();
+
+        if (! $record) {
+            return back()->withErrors(['attendance' => 'No active shift found to time out from today.']);
+        }
+
+        $record->update([
+            'time_out' => $nowManila->copy()->utc(),
+        ]);
+
+        return back()->with('status', 'Timed out at '.$nowManila->format('g:i A').' (PH Time).');
     }
 
     public function updateVariantStock(Request $request, ProductVariant $variant): RedirectResponse

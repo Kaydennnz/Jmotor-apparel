@@ -12,6 +12,7 @@ use App\Models\ProductReview;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Services\OrderMailer;
+use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -123,6 +124,10 @@ class CheckoutOrderController extends Controller
             $request->merge(['street_address' => $house !== '' ? "{$house}, {$street}" : $street]);
         }
 
+        if ($request->filled('recipient_phone')) {
+            $request->merge(['recipient_phone' => PhoneHelper::normalize((string) $request->input('recipient_phone'))]);
+        }
+
         $validated = $request->validate([
             'recipient_name' => ['required', 'string', 'max:100'],
             'recipient_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
@@ -135,7 +140,7 @@ class CheckoutOrderController extends Controller
             'reference_number' => ['nullable', 'string', 'max:255'],
             'proof_image' => ['nullable', 'image', 'max:3072'],
         ], [
-            'recipient_phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'recipient_phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
         ]);
 
         $paymentMethod = $validated['payment_method'];

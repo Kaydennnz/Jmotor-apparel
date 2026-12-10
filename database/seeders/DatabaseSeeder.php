@@ -31,6 +31,7 @@ class DatabaseSeeder extends Seeder
         User::query()->updateOrCreate(
             ['phone' => '09000000001'],
             [
+                'username' => 'admin',
                 'password_hash' => 'Admin@12345',
                 'display_name' => 'Demo Admin',
                 'role' => 'admin',
@@ -42,6 +43,7 @@ class DatabaseSeeder extends Seeder
         User::query()->updateOrCreate(
             ['phone' => '09000000002'],
             [
+                'username' => 'staff',
                 'password_hash' => 'Staff@12345',
                 'display_name' => 'Demo Staff',
                 'role' => 'staff',

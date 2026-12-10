@@ -27,6 +27,10 @@ class EnsureRole
             abort(403, 'Access denied.');
         }
 
+        if ($user->role === 'staff' && $user->must_change_password && ! $request->routeIs('panel.first-setup*')) {
+            return redirect()->route('panel.first-setup');
+        }
+
         return $next($request);
     }
 }

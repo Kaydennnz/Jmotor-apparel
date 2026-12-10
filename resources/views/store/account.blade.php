@@ -25,7 +25,7 @@
                 @method('PATCH')
                 <div class="ui-field">
                     <label for="acc-phone">Phone number</label>
-                    <input id="acc-phone" type="text" value="{{ $user->phone }}" disabled>
+                    <input id="acc-phone" type="text" value="{{ $user->phone ? '+63 '.\App\Support\PhoneHelper::toTenDigits($user->phone) : 'Not set' }}" disabled>
                 </div>
                 <div class="ui-field">
                     <label for="acc-name">Full name</label>
@@ -61,6 +61,45 @@
                 </div>
                 <button type="submit" class="add-button">Update password</button>
             </form>
+        </section>
+
+        <section class="checkout-section" style="grid-column: 1 / -1;">
+            <h2>Change Login Phone Number</h2>
+            @if ($pendingNewPhone)
+                @if ($demoPhoneCode)
+                    <div class="demo-otp-box" role="status" style="margin-bottom: 12px;">
+                        <p class="demo-otp-title">Simulated SMS Preview ({{ $pendingNewPhone }})</p>
+                        <p class="demo-otp-text">Your Jmotor Apparel phone change code is <strong>{{ $demoPhoneCode }}</strong></p>
+                    </div>
+                @endif
+                <form method="POST" action="{{ route('account.phone.verify') }}" class="panel-form" data-confirm="Change your login phone number to {{ $pendingNewPhone }}?">
+                    @csrf
+                    <div class="ui-field">
+                        <label for="acc-phone-code">Enter 6-digit verification code sent to {{ $pendingNewPhone }}</label>
+                        <input id="acc-phone-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+                    </div>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="submit" class="add-button" style="width: auto;">Verify &amp; update phone</button>
+                    </div>
+                </form>
+                <form method="POST" action="{{ route('account.phone.reset') }}" style="margin-top: 8px;">
+                    @csrf
+                    <button type="submit" class="secondary-button" style="width: auto;">Cancel phone change</button>
+                </form>
+            @else
+                <form method="POST" action="{{ route('account.phone.request-code') }}" class="panel-form">
+                    @csrf
+                    <div class="ui-field">
+                        <label for="acc-new-phone">New login phone number (requires OTP verification)</label>
+                        <div class="phone-input-wrap">
+                            <span class="phone-prefix">+63</span>
+                            <input id="acc-new-phone" name="new_phone" type="tel" inputmode="numeric"
+                                   pattern="9[0-9]{9}" maxlength="10" placeholder="9XXXXXXXXX" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="secondary-button" style="width: auto;">Send verification code</button>
+                </form>
+            @endif
         </section>
 
         <section class="checkout-section" style="grid-column: 1 / -1;">

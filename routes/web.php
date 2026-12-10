@@ -28,6 +28,8 @@ Route::middleware('storefront.only')->group(function () {
 // Auth
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.submit');
+Route::get('/panel/login', [AuthController::class, 'showPanelLogin'])->name('panel.login');
+Route::post('/panel/login', [AuthController::class, 'panelLogin'])->middleware('throttle:10,1')->name('panel.login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('active')->name('logout');
 
 Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
@@ -58,6 +60,9 @@ Route::middleware('role:customer')->group(function () {
 
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
+    Route::post('/account/phone/request-code', [AccountController::class, 'requestPhoneChangeCode'])->name('account.phone.request-code');
+    Route::post('/account/phone/verify', [AccountController::class, 'verifyPhoneChange'])->name('account.phone.verify');
+    Route::post('/account/phone/reset', [AccountController::class, 'resetPhoneChange'])->name('account.phone.reset');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->name('account.password');
     Route::put('/account/address', [AccountController::class, 'updateAddress'])->name('account.address');
 });
@@ -67,6 +72,9 @@ Route::middleware('role:staff,admin')->group(function () {
     Route::get('/staff', [StaffController::class, 'orders'])->name('staff.orders');
     Route::get('/staff/stock', [StaffController::class, 'stock'])->name('staff.stock');
     Route::patch('/staff/variants/{variant}/stock', [StaffController::class, 'updateVariantStock'])->name('staff.variants.stock');
+    Route::get('/staff/attendance', [StaffController::class, 'attendance'])->name('staff.attendance');
+    Route::post('/staff/attendance/time-in', [StaffController::class, 'timeIn'])->name('staff.attendance.time-in');
+    Route::post('/staff/attendance/time-out', [StaffController::class, 'timeOut'])->name('staff.attendance.time-out');
 
     Route::post('/panel/orders/{order}/status', [StaffController::class, 'updateOrderStatus'])->name('panel.orders.status');
     Route::post('/panel/orders/{order}/mark-paid', [StaffController::class, 'markPaid'])->name('panel.orders.mark-paid');
@@ -75,6 +83,14 @@ Route::middleware('role:staff,admin')->group(function () {
     Route::post('/panel/orders/{order}/cancel', [StaffController::class, 'cancelOrder'])->name('panel.orders.cancel');
     Route::get('/panel/orders/{order}/receipt', [StaffController::class, 'receipt'])->name('panel.orders.receipt');
     Route::get('/panel/logs', [StaffController::class, 'logs'])->name('panel.logs');
+    Route::get('/panel/account', [StaffController::class, 'account'])->name('panel.account');
+    Route::patch('/panel/account/profile', [StaffController::class, 'updateAccountProfile'])->name('panel.account.profile');
+    Route::patch('/panel/account/password', [StaffController::class, 'updateAccountPassword'])->name('panel.account.password');
+
+    Route::get('/panel/first-setup', [StaffController::class, 'showFirstSetup'])->name('panel.first-setup');
+    Route::post('/panel/first-setup/send-code', [StaffController::class, 'sendFirstSetupCode'])->name('panel.first-setup.send-code');
+    Route::post('/panel/first-setup/complete', [StaffController::class, 'completeFirstSetup'])->name('panel.first-setup.complete');
+    Route::post('/panel/first-setup/reset', [StaffController::class, 'resetFirstSetupEmail'])->name('panel.first-setup.reset');
 });
 
 // Admin Panel
@@ -98,9 +114,11 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::post('/staff', [AdminController::class, 'storeStaff'])->name('staff.store');
     Route::patch('/staff/{user}', [AdminController::class, 'updateStaff'])->name('staff.update');
     Route::patch('/staff/{user}/active', [AdminController::class, 'toggleStaffActive'])->name('staff.active');
+    Route::post('/staff/transfer-admin', [AdminController::class, 'transferAdmin'])->name('staff.transfer-admin');
 
     Route::get('/customers', [AdminController::class, 'customers'])->name('customers');
     Route::patch('/customers/{user}/active', [AdminController::class, 'toggleCustomerActive'])->name('customers.active');
+    Route::get('/attendance', [AdminController::class, 'attendance'])->name('attendance');
 
     Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
     Route::get('/reports/export', [AdminController::class, 'exportReportsCsv'])->name('reports.export');

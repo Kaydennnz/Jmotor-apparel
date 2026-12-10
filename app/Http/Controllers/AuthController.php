@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\VerificationCode;
+use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -25,34 +27,102 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
+    public function showPanelLogin(): View|RedirectResponse
+    {
+        if (Auth::check()) {
+            return $this->redirectForRole(Auth::user()->role);
+        }
+
+        return view('auth.panel-login');
+    }
+
     public function login(Request $request): RedirectResponse
     {
         $credentials = $request->validate([
-            'phone' => ['required', 'string'],
+            'phone' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::query()->where('phone', $credentials['phone'])->first();
+        $identifier = trim($credentials['phone']);
+        if (str_contains($identifier, '@')) {
+            $user = User::query()->where('email', strtolower($identifier))->first();
+        } else {
+            $normalized = PhoneHelper::normalize($identifier);
+            $user = User::query()->where('phone', $normalized)->first();
+        }
 
         if (! $user || ! $user->password_hash || ! $user->is_active || ! Hash::check($credentials['password'], $user->password_hash)) {
             return back()
                 ->withInput($request->only('phone'))
-                ->withErrors(['phone' => 'Invalid phone number or password.']);
+                ->withErrors(['phone' => 'Invalid phone/email or password.']);
+        }
+
+        if ($user->role !== 'customer') {
+            return back()
+                ->withInput($request->only('phone'))
+                ->withErrors(['phone' => 'Staff and Admin accounts must sign in at the Staff & Admin Portal.']);
         }
 
         Auth::login($user);
         $request->session()->regenerate();
+
+        if ($user->role === 'staff' && $user->must_change_password) {
+            return redirect()->route('panel.first-setup');
+        }
+
+        return $this->redirectForRole($user->role);
+    }
+
+    public function panelLogin(Request $request): RedirectResponse
+    {
+        $credentials = $request->validate([
+            'identifier' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $identifier = trim($credentials['identifier']);
+        if (str_contains($identifier, '@')) {
+            $user = User::query()->where('email', strtolower($identifier))->first();
+        } else {
+            $normalizedPhone = PhoneHelper::normalize($identifier);
+            $user = User::query()
+                ->where('username', $identifier)
+                ->orWhere('phone', $normalizedPhone)
+                ->first();
+        }
+
+        if (! $user || ! $user->password_hash || ! $user->is_active || ! Hash::check($credentials['password'], $user->password_hash)) {
+            return back()
+                ->withInput($request->only('identifier'))
+                ->withErrors(['identifier' => 'Invalid username, email, or password.']);
+        }
+
+        if (! in_array($user->role, ['staff', 'admin'], true)) {
+            return back()
+                ->withInput($request->only('identifier'))
+                ->withErrors(['identifier' => 'This portal is for Staff and Admin accounts only.']);
+        }
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        if ($user->role === 'staff' && $user->must_change_password) {
+            return redirect()->route('panel.first-setup');
+        }
 
         return $this->redirectForRole($user->role);
     }
 
     public function logout(Request $request): RedirectResponse
     {
+        $wasPanel = in_array(Auth::user()?->role, ['staff', 'admin'], true);
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('status', 'You have been signed out.');
+        return redirect()->route($wasPanel ? 'panel.login' : 'login')
+            ->with('status', 'You have been signed out.');
     }
 
     public function showRegister(Request $request): View|RedirectResponse
@@ -62,29 +132,95 @@ class AuthController extends Controller
         }
 
         $verifiedPhone = $request->session()->get('verified_phone');
+        $verifiedEmail = $request->session()->get('verified_email');
         $pendingPhone = $request->session()->get('pending_phone');
+        $pendingEmail = $request->session()->get('pending_email');
 
         $step = 1;
-        if ($verifiedPhone) {
+        if ($verifiedPhone || $verifiedEmail) {
             $step = 3;
-        } elseif ($pendingPhone) {
+        } elseif ($pendingPhone || $pendingEmail) {
             $step = 2;
         }
 
         return view('auth.register', [
             'step' => $step,
+            'regMethod' => $pendingEmail || $verifiedEmail ? 'email' : 'phone',
             'pendingPhone' => $pendingPhone,
+            'pendingEmail' => $pendingEmail,
             'verifiedPhone' => $verifiedPhone,
+            'verifiedEmail' => $verifiedEmail,
             'demoCode' => $request->session()->get('demo_otp_code'),
         ]);
     }
 
     public function requestCode(Request $request): RedirectResponse
     {
+        $method = $request->input('method', 'phone') === 'email' ? 'email' : 'phone';
+
+        if ($method === 'email') {
+            $validated = $request->validate([
+                'email' => ['required', 'string', 'email', 'max:255'],
+            ]);
+
+            $email = strtolower(trim($validated['email']));
+            if (User::query()->where('email', $email)->exists()) {
+                return back()->withInput()->withErrors([
+                    'email' => 'Email address is already registered.',
+                ]);
+            }
+
+            $keyHash = sha1($email);
+            if (Cache::has("email_otp_cooldown:{$keyHash}")) {
+                return back()->withInput()->withErrors([
+                    'email' => 'Please wait 60 seconds before requesting another verification code.',
+                ]);
+            }
+
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            Cache::put("email_otp:{$keyHash}", [
+                'code_hash' => Hash::make($code),
+                'attempts' => 0,
+            ], now()->addMinutes(5));
+            Cache::put("email_otp_cooldown:{$keyHash}", true, now()->addSeconds(60));
+
+            $sentReal = false;
+            try {
+                if (config('mail.default') !== 'log') {
+                    Mail::raw(
+                        "Your Jmotor Apparel verification code is: {$code}\n\nThis code expires in 5 minutes.",
+                        function ($message) use ($email) {
+                            $message->to($email)->subject('Jmotor Apparel — Email Verification Code');
+                        }
+                    );
+                    $sentReal = true;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Registration email OTP failed; using fallback.', [
+                    'email' => $email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+
+            $request->session()->forget(['verified_phone', 'verified_email', 'pending_phone']);
+            $request->session()->put('pending_email', $email);
+
+            if (! $sentReal && config('jmotor.otp_mode') === 'demo') {
+                $request->session()->put('demo_otp_code', $code);
+            } else {
+                $request->session()->forget('demo_otp_code');
+            }
+
+            return redirect()->route('register')->with('status', 'Verification code sent to '.$email.'.');
+        }
+
+        $normalizedPhone = PhoneHelper::normalize((string) $request->input('phone', ''));
+        $request->merge(['phone' => $normalizedPhone]);
+
         $validated = $request->validate([
             'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
         ], [
-            'phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
         ]);
 
         $phone = $validated['phone'];
@@ -122,7 +258,7 @@ class AuthController extends Controller
             'created_at' => now(),
         ]);
 
-        $request->session()->forget('verified_phone');
+        $request->session()->forget(['verified_phone', 'verified_email', 'pending_email']);
         $request->session()->put('pending_phone', $phone);
 
         if (config('jmotor.otp_mode') === 'demo') {
@@ -136,7 +272,39 @@ class AuthController extends Controller
 
     public function verifyCode(Request $request): RedirectResponse
     {
-        $phone = $request->input('phone', $request->session()->get('pending_phone'));
+        $pendingEmail = $request->session()->get('pending_email');
+        if ($pendingEmail) {
+            $validated = $request->validate([
+                'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+            ], [
+                'code.regex' => 'Enter a valid six-digit verification code.',
+            ]);
+
+            $keyHash = sha1($pendingEmail);
+            $record = Cache::get("email_otp:{$keyHash}");
+            if (! is_array($record) || empty($record['code_hash'])) {
+                return back()->withErrors(['code' => 'Verification code is invalid or expired.']);
+            }
+
+            if (($record['attempts'] ?? 0) >= 5) {
+                return back()->withErrors(['code' => 'Too many verification attempts. Request a new code.']);
+            }
+
+            if (! Hash::check($validated['code'], $record['code_hash'])) {
+                $record['attempts'] = ($record['attempts'] ?? 0) + 1;
+                Cache::put("email_otp:{$keyHash}", $record, now()->addMinutes(5));
+
+                return back()->withErrors(['code' => 'Verification code is incorrect.']);
+            }
+
+            Cache::forget("email_otp:{$keyHash}");
+            $request->session()->forget(['pending_email', 'demo_otp_code']);
+            $request->session()->put('verified_email', $pendingEmail);
+
+            return redirect()->route('register')->with('status', 'Email verified. Complete your account details.');
+        }
+
+        $phone = PhoneHelper::normalize((string) $request->input('phone', $request->session()->get('pending_phone', '')));
         $request->merge(['phone' => $phone]);
 
         $validated = $request->validate([
@@ -177,18 +345,24 @@ class AuthController extends Controller
 
     public function resetRegistrationPhone(Request $request): RedirectResponse
     {
-        $request->session()->forget(['pending_phone', 'verified_phone', 'demo_otp_code']);
+        $request->session()->forget(['pending_phone', 'pending_email', 'verified_phone', 'verified_email', 'demo_otp_code']);
 
         return redirect()->route('register');
     }
 
     public function register(Request $request): RedirectResponse
     {
-        $phone = $request->session()->get('verified_phone');
-        if (! $phone) {
+        $verifiedPhone = $request->session()->get('verified_phone');
+        $verifiedEmail = $request->session()->get('verified_email');
+
+        if (! $verifiedPhone && ! $verifiedEmail) {
             return redirect()->route('register')->withErrors([
-                'phone' => 'Verify your phone number first.',
+                'phone' => 'Verify your phone number or email first.',
             ]);
+        }
+
+        if ($request->filled('phone')) {
+            $request->merge(['phone' => PhoneHelper::normalize((string) $request->input('phone'))]);
         }
 
         $validated = $request->validate([
@@ -196,13 +370,12 @@ class AuthController extends Controller
             'middle_name' => ['nullable', 'string', 'max:30'],
             'last_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
             'display_name' => ['nullable', 'string', 'max:100'],
+            'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
         ]);
-
-        $email = isset($validated['email']) && trim($validated['email']) !== ''
-            ? strtolower(trim($validated['email']))
-            : null;
 
         $fullName = isset($validated['first_name'])
             ? trim(implode(' ', array_filter([
@@ -212,25 +385,40 @@ class AuthController extends Controller
             ])))
             : trim((string) $validated['display_name']);
 
-        if (User::query()->where('phone', $phone)->exists()) {
-            $request->session()->forget('verified_phone');
+        $finalPhone = $verifiedPhone ?: ($validated['phone'] ?? null);
+        $finalEmail = $verifiedEmail ?: (
+            isset($validated['email']) && trim($validated['email']) !== ''
+                ? strtolower(trim($validated['email']))
+                : null
+        );
+
+        if ($finalPhone && User::query()->where('phone', $finalPhone)->exists()) {
+            $request->session()->forget(['verified_phone', 'verified_email']);
 
             return redirect()->route('register')->withErrors([
                 'phone' => 'Phone number is already registered.',
             ]);
         }
 
+        if ($finalEmail && User::query()->where('email', $finalEmail)->exists()) {
+            $request->session()->forget(['verified_phone', 'verified_email']);
+
+            return redirect()->route('register')->withErrors([
+                'email' => 'Email address is already registered.',
+            ]);
+        }
+
         $user = User::query()->create([
-            'phone' => $phone,
-            'email' => $email,
+            'phone' => $finalPhone,
+            'email' => $finalEmail,
             'password_hash' => $validated['password'],
             'display_name' => mb_substr($fullName, 0, 100),
             'role' => 'customer',
-            'phone_verified' => true,
+            'phone_verified' => (bool) $verifiedPhone,
             'is_active' => true,
         ]);
 
-        $request->session()->forget('verified_phone');
+        $request->session()->forget(['verified_phone', 'verified_email']);
         Auth::login($user);
         $request->session()->regenerate();
 
@@ -343,7 +531,9 @@ class AuthController extends Controller
         $user->update(['password_hash' => $validated['password']]);
         DB::table('password_reset_tokens')->where('email', $email)->delete();
 
-        return redirect()->route('login')->with('status', 'Your password has been reset. You can now log in.');
+        $loginRoute = in_array($user->role, ['staff', 'admin'], true) ? 'panel.login' : 'login';
+
+        return redirect()->route($loginRoute)->with('status', 'Your password has been reset. You can now log in.');
     }
 
     private function redirectForRole(string $role): RedirectResponse

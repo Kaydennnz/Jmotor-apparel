@@ -51,6 +51,10 @@
                        class="panel-nav-item {{ request()->routeIs('admin.staff') ? 'is-active' : '' }}">
                         Staff
                     </a>
+                    <a href="{{ route('admin.attendance') }}"
+                       class="panel-nav-item {{ request()->routeIs('admin.attendance') ? 'is-active' : '' }}">
+                        Attendance
+                    </a>
                     <a href="{{ route('admin.customers') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.customers') ? 'is-active' : '' }}">
                         Customers
@@ -67,6 +71,10 @@
                        class="panel-nav-item {{ request()->routeIs('admin.settings') ? 'is-active' : '' }}">
                         Settings
                     </a>
+                    <a href="{{ route('panel.account') }}"
+                       class="panel-nav-item {{ request()->routeIs('panel.account') ? 'is-active' : '' }}">
+                        My Account
+                    </a>
                 @else
                     <a href="{{ route('staff.orders') }}"
                        class="panel-nav-item {{ request()->routeIs('staff.orders') ? 'is-active' : '' }}">
@@ -82,9 +90,17 @@
                             <span class="cart-badge" style="margin-left: auto; background: #b45309; color: #fff;">{{ $panelLowStockCount }}</span>
                         @endif
                     </a>
+                    <a href="{{ route('staff.attendance') }}"
+                       class="panel-nav-item {{ request()->routeIs('staff.attendance') ? 'is-active' : '' }}">
+                        Attendance
+                    </a>
                     <a href="{{ route('panel.logs') }}"
                        class="panel-nav-item {{ request()->routeIs('panel.logs') ? 'is-active' : '' }}">
                         Activity Logs
+                    </a>
+                    <a href="{{ route('panel.account') }}"
+                       class="panel-nav-item {{ request()->routeIs('panel.account') ? 'is-active' : '' }}">
+                        My Account
                     </a>
                 @endif
             </nav>

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Address;
+use App\Models\User;
+use App\Models\VerificationCode;
+use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,7 +15,7 @@ use Illuminate\View\View;
 
 class AccountController extends Controller
 {
-    public function show(): View
+    public function show(Request $request): View
     {
         $user = Auth::user();
         $address = Address::query()
@@ -24,6 +27,8 @@ class AccountController extends Controller
         return view('store.account', [
             'user' => $user,
             'address' => $address,
+            'pendingNewPhone' => $request->session()->get('pending_new_phone'),
+            'demoPhoneCode' => $request->session()->get('demo_phone_otp_code'),
         ]);
     }
 
@@ -45,6 +50,123 @@ class AccountController extends Controller
         ]);
 
         return redirect()->route('account.show')->with('status', 'Profile updated.');
+    }
+
+    public function requestPhoneChangeCode(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $request->merge([
+            'new_phone' => PhoneHelper::normalize((string) $request->input('new_phone', '')),
+        ]);
+
+        $validated = $request->validate([
+            'new_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+        ], [
+            'new_phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
+        ]);
+
+        $newPhone = $validated['new_phone'];
+        if ($newPhone === $user->phone) {
+            return back()->withErrors(['new_phone' => 'That is already your current login phone number.']);
+        }
+
+        if (User::query()->where('phone', $newPhone)->where('id', '!=', $user->id)->exists()) {
+            return back()->withErrors(['new_phone' => 'That phone number is already used by another account.']);
+        }
+
+        $recent = VerificationCode::query()
+            ->where('phone', $newPhone)
+            ->where('created_at', '>', now()->subSeconds(60))
+            ->exists();
+
+        if ($recent) {
+            return back()->withErrors(['new_phone' => 'Please wait 60 seconds before requesting another verification code.']);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+        VerificationCode::query()
+            ->where('phone', $newPhone)
+            ->where('used', false)
+            ->update(['used' => true]);
+
+        VerificationCode::query()->create([
+            'phone' => $newPhone,
+            'code_hash' => Hash::make($code),
+            'expires_at' => now()->addMinutes(5),
+            'attempts' => 0,
+            'used' => false,
+            'created_at' => now(),
+        ]);
+
+        $request->session()->put('pending_new_phone', $newPhone);
+        if (config('jmotor.otp_mode') === 'demo') {
+            $request->session()->put('demo_phone_otp_code', $code);
+        } else {
+            $request->session()->forget('demo_phone_otp_code');
+        }
+
+        return redirect()->route('account.show')->with('status', 'Verification code sent to '.$newPhone.'.');
+    }
+
+    public function verifyPhoneChange(Request $request): RedirectResponse
+    {
+        $newPhone = $request->session()->get('pending_new_phone');
+        if (! $newPhone) {
+            return redirect()->route('account.show')->withErrors(['new_phone' => 'Request a verification code for your new phone number first.']);
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+        ], [
+            'code.regex' => 'Enter a valid six-digit verification code.',
+        ]);
+
+        $verification = VerificationCode::query()
+            ->where('phone', $newPhone)
+            ->where('used', false)
+            ->where('expires_at', '>', now())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $verification) {
+            return back()->withErrors(['code' => 'Verification code is invalid or expired.']);
+        }
+
+        if ($verification->attempts >= 5) {
+            return back()->withErrors(['code' => 'Too many verification attempts. Request a new code.']);
+        }
+
+        if (! Hash::check($validated['code'], $verification->code_hash)) {
+            $verification->increment('attempts');
+
+            return back()->withErrors(['code' => 'Verification code is incorrect.']);
+        }
+
+        $user = Auth::user();
+        if (User::query()->where('phone', $newPhone)->where('id', '!=', $user->id)->exists()) {
+            $request->session()->forget(['pending_new_phone', 'demo_phone_otp_code']);
+
+            return redirect()->route('account.show')->withErrors(['new_phone' => 'That phone number is already used by another account.']);
+        }
+
+        $verification->update(['used' => true]);
+        $user->update([
+            'phone' => $newPhone,
+            'phone_verified' => true,
+        ]);
+
+        $request->session()->forget(['pending_new_phone', 'demo_phone_otp_code']);
+
+        return redirect()->route('account.show')->with('status', 'Login phone number updated to '.$newPhone.'.');
+    }
+
+    public function resetPhoneChange(Request $request): RedirectResponse
+    {
+        $request->session()->forget(['pending_new_phone', 'demo_phone_otp_code']);
+
+        return redirect()->route('account.show');
     }
 
     public function updatePassword(Request $request): RedirectResponse
@@ -76,6 +198,10 @@ class AccountController extends Controller
             $request->merge(['street_address' => $house !== '' ? "{$house}, {$street}" : $street]);
         }
 
+        if ($request->filled('recipient_phone')) {
+            $request->merge(['recipient_phone' => PhoneHelper::normalize((string) $request->input('recipient_phone'))]);
+        }
+
         $validated = $request->validate([
             'recipient_name' => ['required', 'string', 'max:100'],
             'recipient_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
@@ -85,7 +211,7 @@ class AccountController extends Controller
             'province' => ['required', 'string', 'max:100'],
             'postal_code' => ['required', 'string', 'max:20'],
         ], [
-            'recipient_phone.regex' => 'Enter a valid 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'recipient_phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
         ]);
 
         $userId = Auth::id();

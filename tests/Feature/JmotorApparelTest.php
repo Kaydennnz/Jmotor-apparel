@@ -70,23 +70,39 @@ class JmotorApparelTest extends TestCase
 
     public function test_role_redirects_and_inactive_user_lockout(): void
     {
+        // Admin cannot sign in on customer /login
         $this->post('/login', [
             'phone' => '09000000001',
+            'password' => 'Admin@12345',
+        ])->assertSessionHasErrors('phone');
+        $this->assertGuest();
+
+        // Admin signs in via /panel/login (supports username, email, or phone)
+        $this->post('/panel/login', [
+            'identifier' => 'admin',
             'password' => 'Admin@12345',
         ])->assertRedirect('/admin');
 
         // Admin visiting customer storefront is redirected to /admin
         $this->get('/')->assertRedirect('/admin');
 
-        $this->post('/logout')->assertRedirect('/login');
+        $this->post('/logout')->assertRedirect('/panel/login');
 
         $staff = User::query()->where('phone', '09000000002')->firstOrFail();
         $staff->update(['is_active' => false]);
 
-        $this->post('/login', [
-            'phone' => '09000000002',
+        $this->post('/panel/login', [
+            'identifier' => 'staff',
             'password' => 'Staff@12345',
-        ])->assertSessionHasErrors('phone');
+        ])->assertSessionHasErrors('identifier');
+        $this->assertGuest();
+
+        // Customer cannot sign in on /panel/login
+        $customer = User::factory()->create(['password_hash' => 'Rider@12345']);
+        $this->post('/panel/login', [
+            'identifier' => $customer->phone,
+            'password' => 'Rider@12345',
+        ])->assertSessionHasErrors('identifier');
         $this->assertGuest();
     }
 
@@ -326,7 +342,7 @@ class JmotorApparelTest extends TestCase
         ]);
         $order = Order::query()->where('user_id', $customer->id)->firstOrFail();
 
-        $this->actingAs($staff)
+        $this->actingAs($admin)
             ->get("/panel/orders/{$order->id}/receipt")
             ->assertOk()
             ->assertSee('Packing Slip')
@@ -629,5 +645,180 @@ class JmotorApparelTest extends TestCase
 
         $this->assertTrue($product->fresh()->is_active);
         $this->actingAs($customer)->get('/')->assertOk()->assertSee($product->name);
+    }
+
+    public function test_login_supports_phone_or_email_and_customer_can_change_phone_via_otp(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('Welcome to Jmotor')
+            ->assertDontSee('Welcome back');
+
+        $customer = User::factory()->create([
+            'phone' => '09172223344',
+            'email' => 'rider.login@example.com',
+            'password_hash' => 'Rider@12345',
+        ]);
+
+        // Login with email
+        $this->post('/login', [
+            'phone' => 'rider.login@example.com',
+            'password' => 'Rider@12345',
+        ])->assertRedirect('/');
+
+        // Request phone change OTP
+        $this->actingAs($customer)
+            ->post('/account/phone/request-code', ['new_phone' => '09189998877'])
+            ->assertRedirect('/account');
+
+        $demoCode = session('demo_phone_otp_code');
+        $this->assertNotEmpty($demoCode);
+
+        $this->actingAs($customer)
+            ->post('/account/phone/verify', ['code' => $demoCode])
+            ->assertRedirect('/account');
+
+        $this->assertSame('09189998877', $customer->fresh()->phone);
+    }
+
+    public function test_email_registration_plus63_checkout_staff_username_panel_account_and_admin_transfer(): void
+    {
+        // Email registration with Brevo/demo fallback
+        config(['mail.default' => 'log']);
+        $this->post('/register/request-code', [
+            'method' => 'email',
+            'email' => 'email.rider@example.com',
+        ])->assertRedirect('/register');
+
+        $emailCode = session('demo_otp_code');
+        $this->assertNotEmpty($emailCode);
+
+        $this->post('/register/verify-code', ['code' => $emailCode])
+            ->assertRedirect('/register');
+
+        $this->post('/register', [
+            'first_name' => 'Elena',
+            'last_name' => 'Santos',
+            'password' => 'Rider@12345',
+            'password_confirmation' => 'Rider@12345',
+        ])->assertRedirect('/');
+
+        $emailUser = User::query()->where('email', 'email.rider@example.com')->firstOrFail();
+        $this->assertNull($emailUser->phone);
+
+        // Checkout with +63 10-digit input normalizes to 09XXXXXXXXX
+        $variant = ProductVariant::query()->where('is_active', true)->where('stock', '>', 1)->firstOrFail();
+        $this->actingAs($emailUser)->post('/cart/items', ['variant_id' => $variant->id, 'quantity' => 1]);
+        $this->actingAs($emailUser)->post('/checkout', [
+            'recipient_name' => 'Elena Santos',
+            'recipient_phone' => '9175554433',
+            'street_address' => '55 Moto St',
+            'barangay' => 'Cabaluay',
+            'city' => 'Zamboanga City',
+            'province' => 'Zamboanga City (Independent City)',
+            'postal_code' => '7000',
+            'payment_method' => 'cod',
+        ])->assertRedirect('/orders');
+
+        $this->assertDatabaseHas('orders', [
+            'user_id' => $emailUser->id,
+            'recipient_phone' => '09175554433',
+        ]);
+
+        // Admin creates staff with username only (no phone)
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $this->actingAs($admin)->post('/admin/staff', [
+            'display_name' => 'Staff Username Only',
+            'username' => 'staff_user1',
+            'password' => 'Staff@12345',
+        ])->assertRedirect('/admin/staff');
+
+        $this->post('/logout');
+
+        // Staff logs in via /panel/login -> forced to /panel/first-setup
+        $this->post('/panel/login', [
+            'identifier' => 'staff_user1',
+            'password' => 'Staff@12345',
+        ])->assertRedirect('/panel/first-setup');
+
+        // Blocked from /staff until first setup is completed
+        $this->get('/staff')->assertRedirect('/panel/first-setup');
+
+        $this->post('/panel/first-setup/send-code', [
+            'email' => 'staff.user1@example.com',
+        ])->assertRedirect('/panel/first-setup');
+
+        $setupCode = session('demo_staff_setup_code');
+        $this->assertNotEmpty($setupCode);
+
+        $this->post('/panel/first-setup/complete', [
+            'code' => $setupCode,
+            'password' => 'StaffPrivate@123',
+            'password_confirmation' => 'StaffPrivate@123',
+        ])->assertRedirect('/staff');
+
+        $this->get('/staff')->assertOk();
+
+        $this->patch('/panel/account/password', [
+            'current_password' => 'StaffPrivate@123',
+            'password' => 'StaffNew@123',
+            'password_confirmation' => 'StaffNew@123',
+        ])->assertRedirect('/panel/account');
+
+        // Admin transfers ownership and deactivates old admin
+        $this->post('/logout');
+        $this->actingAs($admin)->post('/admin/staff/transfer-admin', [
+            'mode' => 'create',
+            'transfer_action' => 'deactivate_self',
+            'display_name' => 'New Owner',
+            'username' => 'owner_new',
+            'password' => 'Owner@12345',
+            'current_password' => 'Admin@12345',
+        ])->assertRedirect('/panel/login');
+
+        $this->assertFalse($admin->fresh()->is_active);
+        $this->assertGuest();
+
+        $this->post('/panel/login', [
+            'identifier' => 'owner_new',
+            'password' => 'Owner@12345',
+        ])->assertRedirect('/admin');
+    }
+
+    public function test_staff_attendance_time_in_out_and_admin_on_duty_view(): void
+    {
+        $staff = User::query()->where('role', 'staff')->firstOrFail();
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+
+        $this->actingAs($staff)
+            ->get('/staff/attendance')
+            ->assertOk()
+            ->assertSee('8:00 AM');
+
+        $this->actingAs($staff)
+            ->post('/staff/attendance/time-in')
+            ->assertSessionHas('status');
+
+        // Duplicate time-in on same day is blocked
+        $this->actingAs($staff)
+            ->post('/staff/attendance/time-in')
+            ->assertSessionHasErrors('attendance');
+
+        // Admin sees staff as Currently On Duty Today
+        $this->actingAs($admin)
+            ->get('/admin/attendance')
+            ->assertOk()
+            ->assertSee('Currently On Duty Today (1)')
+            ->assertSee($staff->display_name);
+
+        // Staff times out
+        $this->actingAs($staff)
+            ->post('/staff/attendance/time-out')
+            ->assertSessionHas('status');
+
+        $this->actingAs($admin)
+            ->get('/admin/attendance')
+            ->assertOk()
+            ->assertSee('Currently On Duty Today (0)');
     }
 }

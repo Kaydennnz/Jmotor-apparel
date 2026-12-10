@@ -15,6 +15,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'phone',
+        'username',
         'email',
         'google_id',
         'password_hash',
@@ -22,6 +23,9 @@ class User extends Authenticatable
         'role',
         'phone_verified',
         'is_active',
+        'must_change_password',
+        'shift_start',
+        'shift_end',
     ];
 
     protected $hidden = [
@@ -40,6 +44,7 @@ class User extends Authenticatable
             'password_hash' => 'hashed',
             'phone_verified' => 'boolean',
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
         ];
     }
 
@@ -56,5 +61,10 @@ class User extends Authenticatable
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(StaffAttendance::class, 'user_id');
     }
 }

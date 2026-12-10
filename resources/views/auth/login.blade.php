@@ -5,9 +5,9 @@
 @section('content')
 <main class="auth-page">
     <section class="auth-card" aria-labelledby="login-title">
-        <p class="eyebrow">Welcome back</p>
+        <p class="eyebrow">Welcome to Jmotor</p>
         <h1 id="login-title">Login</h1>
-        <p class="auth-intro">Sign in to your Jmotor account.</p>
+        <p class="auth-intro">Sign in to your Jmotor Apparel account.</p>
 
         @if (session('status'))
             <p class="success-banner" role="status">{{ session('status') }}</p>
@@ -16,10 +16,10 @@
         <form method="POST" action="{{ route('login.submit') }}">
             @csrf
 
-            <label for="login-phone">Phone number</label>
-            <input id="login-phone" name="phone" type="tel" inputmode="numeric"
-                   autocomplete="tel" pattern="09[0-9]{9}" maxlength="11"
-                   placeholder="09XXXXXXXXX" value="{{ old('phone') }}" required>
+            <label for="login-phone">Phone number (+63) or email</label>
+            <input id="login-phone" name="phone" type="text"
+                   autocomplete="username" maxlength="255"
+                   placeholder="+63 9XXXXXXXXX or you@example.com" value="{{ old('phone') }}" required>
 
             <label for="login-password">Password</label>
             <input id="login-password" name="password" type="password"

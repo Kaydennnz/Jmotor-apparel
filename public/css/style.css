@@ -2881,3 +2881,118 @@ select {
   width: auto;
   padding: 10px 22px;
 }
+
+
+.phone-input-wrap {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #cdd4ce;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.phone-input-wrap:focus-within {
+  border-color: #263f30;
+  box-shadow: 0 0 0 2px rgba(38, 63, 48, 0.12);
+}
+
+.phone-prefix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  background: #eef2ee;
+  color: #1e2d26;
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-right: 1px solid #cdd4ce;
+  user-select: none;
+}
+
+.phone-input-wrap input {
+  flex: 1 1 auto;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+
+
+.auth-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: #edf1ed;
+  border: 1px solid #d7dfd8;
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+
+.auth-seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #4f5d54;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-seg-btn:hover {
+  color: #1e2d26;
+}
+
+.auth-seg-btn.is-active {
+  background: #ffffff;
+  color: #1e2d26;
+  box-shadow: 0 1px 3px rgba(20, 32, 24, 0.12);
+}
+
+
+.panel-auth-body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #16231b 0%, #213529 55%, #16231b 100%);
+  padding: 24px 16px;
+}
+
+.panel-auth-wrap {
+  width: 100%;
+  max-width: 420px;
+}
+
+.panel-auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding: 0 4px;
+}
+
+.panel-auth-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #b7d77a;
+  background: rgba(183, 215, 122, 0.14);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.panel-auth-card {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.success-banner {
+  border-left: 4px solid #2f5719;
+  border-radius: 6px;
+}
