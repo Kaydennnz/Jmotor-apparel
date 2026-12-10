@@ -12,9 +12,20 @@
         <h1 id="admin-dashboard-heading">Dashboard</h1>
     </div>
 
+    <div class="ta-welcome-banner">
+        <div class="ta-welcome-left">
+            <div class="ta-avatar">{{ strtoupper(mb_substr(auth()->user()->display_name, 0, 1)) }}</div>
+            <div>
+                <p class="ta-welcome-title">Welcome, {{ auth()->user()->display_name }}</p>
+                <p class="ta-welcome-sub">Monitor orders, inventory, staff attendance, and revenue reports.</p>
+            </div>
+        </div>
+        <a href="{{ route('admin.reports') }}" class="ta-banner-btn">View Reports</a>
+    </div>
+
     <div class="dashboard-grid">
         <a href="{{ route('admin.orders', ['status' => 'delivered', 'range' => 'today']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link"
+           class="admin-card dashboard-stat-card dashboard-stat-link kpi-blue"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Sales today</span>
             <span class="dashboard-stat-value">₱{{ number_format($cards['salesToday'], 2) }}</span>
@@ -22,7 +33,7 @@
         </a>
 
         <a href="{{ route('admin.orders', ['range' => 'today']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link"
+           class="admin-card dashboard-stat-card dashboard-stat-link kpi-cyan"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Orders today</span>
             <span class="dashboard-stat-value">{{ $cards['ordersToday'] }}</span>
@@ -30,7 +41,7 @@
         </a>
 
         <a href="{{ route('admin.orders', ['status' => 'pending']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link"
+           class="admin-card dashboard-stat-card dashboard-stat-link kpi-amber"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Pending orders</span>
             <span class="dashboard-stat-value">{{ $cards['pendingOrders'] }}</span>
@@ -38,7 +49,7 @@
         </a>
 
         <a href="{{ route('admin.orders', ['payment' => 'refund_pending']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link"
+           class="admin-card dashboard-stat-card dashboard-stat-link kpi-coral"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Refunds pending</span>
             <span class="dashboard-stat-value">{{ $cards['refundsPending'] }}</span>

@@ -6,7 +6,7 @@
     <title>@yield('title', 'Panel | Jmotor Apparel')</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/style.css') }}?v={{ filemtime(public_path('css/style.css')) }}">
     @stack('head')
 </head>
@@ -28,6 +28,7 @@
 
             <nav class="panel-nav">
                 @if ($isAdminPanel)
+                    <p class="panel-nav-section">Home</p>
                     <a href="{{ route('admin.dashboard') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.dashboard') ? 'is-active' : '' }}">
                         Dashboard
@@ -43,9 +44,10 @@
                        class="panel-nav-item {{ request()->routeIs('admin.products') ? 'is-active' : '' }}">
                         <span>Products &amp; Stock</span>
                         @if (($panelLowStockCount ?? 0) > 0)
-                            <span class="cart-badge" style="margin-left: auto; background: #b45309; color: #fff;">{{ $panelLowStockCount }}</span>
+                            <span class="cart-badge" style="margin-left: auto; background: #ffae1f; color: #ffffff;">{{ $panelLowStockCount }}</span>
                         @endif
                     </a>
+                    <p class="panel-nav-section">Management</p>
                     <a href="{{ route('admin.categories') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.categories') ? 'is-active' : '' }}">
                         Categories
@@ -79,6 +81,7 @@
                         My Account
                     </a>
                 @else
+                    <p class="panel-nav-section">Operations</p>
                     <a href="{{ route('staff.orders') }}"
                        class="panel-nav-item {{ request()->routeIs('staff.orders') ? 'is-active' : '' }}">
                         <span>Orders</span>
@@ -121,6 +124,12 @@
         </aside>
 
         <div class="panel-main-wrap">
+            <header class="panel-topbar">
+                <span class="panel-topbar-title">{{ $isAdminPanel ? 'Admin Workspace' : 'Staff Workspace' }}</span>
+                <span class="panel-topbar-meta">
+                    PH Time: {{ \Carbon\Carbon::now('Asia/Manila')->format('M j, Y · g:i A') }}
+                </span>
+            </header>
             <header class="panel-mobile-bar">
                 <button id="sidebar-toggle" type="button" class="panel-menu-btn"
                         aria-controls="panel-sidebar" aria-expanded="false" aria-label="Open menu">
