@@ -81,25 +81,20 @@
                     @endif
                     <span class="product-category">{{ $product->category?->name }}</span>
                     <h3 class="product-name">{{ $product->name }}</h3>
-                    @if ($product->description)
-                        <p class="product-card-desc">{{ Str::limit($product->description, 95) }}</p>
-                    @endif
-                    <p class="product-price">
-                        @if ($product->from_price === null)
-                            Unavailable
-                        @elseif ($product->total_stock < 1)
-                            From ₱{{ number_format($product->from_price, 2) }} · <span class="status-badge status-cancelled" style="font-size: 0.72rem;">Out of stock</span>
-                        @else
-                            From ₱{{ number_format($product->from_price, 2) }}
-                        @endif
-                    </p>
-                    <p style="margin: 4px 0 0; font-size: 0.8rem; color: #5b6860;">
+                    <div class="product-card-meta">
+                        <p class="product-price">
+                            @if ($product->from_price === null)
+                                Unavailable
+                            @elseif ($product->total_stock < 1)
+                                ₱{{ number_format($product->from_price, 2) }} · <span class="status-badge status-cancelled" style="font-size: 0.7rem;">Out of stock</span>
+                            @else
+                                From ₱{{ number_format($product->from_price, 2) }}
+                            @endif
+                        </p>
                         @if ($product->review_count > 0)
-                            <span style="color: #d97706;">★</span> {{ number_format($product->avg_rating, 1) }} ({{ $product->review_count }})
-                        @else
-                            No reviews yet
+                            <span class="product-rating">★ {{ number_format($product->avg_rating, 1) }} ({{ $product->review_count }})</span>
                         @endif
-                    </p>
+                    </div>
                 </button>
             @empty
                 <p class="empty-message">No products match your current filter or search.</p>
