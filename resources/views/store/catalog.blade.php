@@ -11,12 +11,29 @@
         <p class="page-message" role="alert">{{ $errors->first() }}</p>
     @endif
 
-    <section class="intro store-hero" aria-labelledby="page-title">
-        <h1 id="page-title">Riding Gear &amp; Apparel</h1>
-        <p>Protective gloves, long sleeves, tees, and riding essentials from Jmotor Apparel.</p>
+    <section class="figma-hero" aria-labelledby="page-title">
+        <div class="figma-hero-content">
+            <h1 id="page-title">FIND RIDING GEAR THAT MATCHES YOUR STYLE</h1>
+            <p>Browse protective riding gloves, guards, long sleeves, tees, and moto essentials crafted for everyday riders.</p>
+            <a href="#catalog-grid" class="figma-pill-btn">Shop Now</a>
+            <div class="figma-hero-stats">
+                <div>
+                    <strong>{{ $products->count() }}+</strong>
+                    <span>Riding Essentials</span>
+                </div>
+                <div>
+                    <strong>{{ $categories->count() }}</strong>
+                    <span>Gear Categories</span>
+                </div>
+                <div>
+                    <strong>PH</strong>
+                    <span>Nationwide COD &amp; GCash</span>
+                </div>
+            </div>
+        </div>
     </section>
 
-    <section aria-labelledby="categories-title">
+    <section id="catalog-grid" aria-labelledby="categories-title">
         <h2 id="categories-title" class="section-title">Shop by category</h2>
         <div class="category-filters" aria-label="Product categories">
             <a href="{{ route('catalog', array_filter(['q' => $q, 'sort' => $sort !== 'name_asc' ? $sort : null])) }}"

@@ -3565,3 +3565,275 @@ body {
 .dashboard-stat-value {
   color: #18261f;
 }
+
+
+/* ==========================================================================
+   Customer Storefront — Figma SHOP.CO Design System (OOFQ3EXNzi7vAJD1R4DZDN)
+   ========================================================================== */
+body {
+  background: #ffffff;
+  color: #000000;
+}
+
+.topbar {
+  background: #ffffff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  padding: 14px max(24px, calc((100% - 1240px) / 2));
+}
+
+.topbar .brand {
+  color: #000000;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.topbar .brand span {
+  color: #000000;
+  font-weight: 400;
+}
+
+.topbar .topbar-search input {
+  background: #f0f0f0;
+  border: 1px solid transparent;
+  color: #000000;
+  border-radius: 62px;
+  padding: 11px 18px;
+}
+
+.topbar .topbar-search input::placeholder {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.topbar .topbar-search input:focus {
+  background: #ffffff;
+  border-color: #000000;
+}
+
+.topbar .topbar-search button {
+  background: #000000;
+  color: #ffffff;
+  border: 1px solid #000000;
+  border-radius: 62px;
+  padding: 10px 20px;
+}
+
+.topbar .topbar-search button:hover {
+  background: #222222;
+}
+
+.figma-hero {
+  background: #f2f0f1;
+  border-radius: 20px;
+  padding: 48px 44px;
+  margin-bottom: 36px;
+}
+
+.figma-hero-content {
+  max-width: 640px;
+}
+
+.figma-hero h1 {
+  margin: 0 0 16px;
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: #000000;
+}
+
+.figma-hero p {
+  margin: 0 0 24px;
+  color: rgba(0, 0, 0, 0.62);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.figma-pill-btn {
+  display: inline-block;
+  background: #000000;
+  color: #ffffff;
+  border: 0;
+  border-radius: 62px;
+  padding: 14px 36px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.figma-pill-btn:hover {
+  background: #262626;
+}
+
+.figma-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.figma-hero-stats strong {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #000000;
+  letter-spacing: -0.02em;
+}
+
+.figma-hero-stats span {
+  font-size: 0.85rem;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+/* Figma Product Grid: Borderless #F0EEED 20px Image Box + Clean Details */
+.product-card {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.product-card:hover {
+  transform: translateY(-2px);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.product-card-thumb {
+  aspect-ratio: 1 / 1;
+  background: #f0eeed;
+  border-radius: 20px;
+  margin-bottom: 12px;
+  padding: 14px;
+}
+
+.product-category {
+  color: rgba(0, 0, 0, 0.5);
+  font-size: 0.72rem;
+}
+
+.product-name {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #000000;
+  margin: 4px 0 0;
+}
+
+.product-price {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #000000;
+  margin: 0;
+}
+
+.product-rating {
+  color: #000000;
+  font-weight: 500;
+}
+
+.product-rating::first-letter {
+  color: #ffc633;
+}
+
+.filter-button[aria-pressed="true"] {
+  background: #000000;
+  border-color: #000000;
+  color: #ffffff;
+}
+
+.filter-button {
+  background: #f0f0f0;
+  border-color: transparent;
+  color: rgba(0, 0, 0, 0.75);
+}
+
+/* Figma Cart Two-Column Layout */
+.figma-cart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(300px, 0.9fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.figma-cart-card,
+.figma-cart-summary {
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 20px;
+  padding: 20px 24px;
+  background: #ffffff;
+}
+
+.figma-cart-row {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.figma-cart-row:last-child {
+  border-bottom: 0;
+}
+
+.figma-cart-summary h2 {
+  margin: 0 0 18px;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.figma-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.figma-summary-total {
+  padding-top: 14px;
+  margin-top: 14px;
+  margin-bottom: 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  color: #000000;
+  font-size: 1.15rem;
+}
+
+/* Figma Light Gray Footer */
+.store-footer {
+  background: #f0f0f0;
+  color: rgba(0, 0, 0, 0.7);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.store-footer .brand,
+.store-footer h3 {
+  color: #000000;
+}
+
+.store-footer .brand span {
+  color: #000000;
+  font-weight: 400;
+}
+
+.store-footer a {
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.store-footer a:hover {
+  color: #000000;
+}
+
+@media (max-width: 820px) {
+  .figma-cart-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .figma-hero {
+    padding: 28px 22px;
+  }
+}
