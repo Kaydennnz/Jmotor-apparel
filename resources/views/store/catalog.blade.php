@@ -11,10 +11,9 @@
         <p class="page-message" role="alert">{{ $errors->first() }}</p>
     @endif
 
-    <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow">Gear up and ride</p>
-        <h1 id="page-title">Made for the ride.</h1>
-        <p>Browse motorcycle apparel and essentials from Jmotor.</p>
+    <section class="intro store-hero" aria-labelledby="page-title">
+        <h1 id="page-title">Riding Gear &amp; Apparel</h1>
+        <p>Protective gloves, long sleeves, tees, and riding essentials from Jmotor Apparel.</p>
     </section>
 
     <section aria-labelledby="categories-title">

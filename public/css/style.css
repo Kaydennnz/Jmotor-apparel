@@ -2996,3 +2996,231 @@ select {
   border-left: 4px solid #2f5719;
   border-radius: 6px;
 }
+
+
+/* ==========================================================================
+   Design Refresh — Clean Apparel Storefront & Operations Panel
+   ========================================================================== */
+:root {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #111814;
+  background: #f5f6f5;
+}
+
+body {
+  background: #f5f6f5;
+  color: #111814;
+  -webkit-font-smoothing: antialiased;
+}
+
+.topbar {
+  background: #111b16;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  min-height: 64px;
+}
+
+.topbar-search input {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.topbar-search input::placeholder {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.topbar-search button {
+  background: #2b4736;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.topbar-search button:hover {
+  background: #365a44;
+}
+
+.store-hero {
+  background: #ffffff;
+  border: 1px solid #e4e7e5;
+  border-radius: 12px;
+  padding: 24px 28px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 2px rgba(17, 24, 20, 0.04);
+}
+
+.store-hero h1 {
+  margin: 0 0 6px;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #111814;
+}
+
+.store-hero p {
+  margin: 0;
+  color: #55615a;
+  font-size: 0.95rem;
+}
+
+.filter-button {
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  border: 1px solid #d7dcd8;
+  background: #ffffff;
+  color: #2c3831;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-button[aria-pressed="true"] {
+  background: #17271f;
+  border-color: #17271f;
+  color: #ffffff;
+}
+
+.product-grid {
+  gap: 18px;
+}
+
+.product-card {
+  border: 1px solid #e4e7e5;
+  border-radius: 12px;
+  padding: 14px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(17, 24, 20, 0.04);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.product-card:hover {
+  transform: translateY(-2px);
+  border-color: #c7d0ca;
+  box-shadow: 0 8px 20px rgba(17, 24, 20, 0.08);
+}
+
+.product-card-thumb {
+  background: #f3f5f3;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.product-category {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6860;
+}
+
+.product-name {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #111814;
+  letter-spacing: -0.01em;
+}
+
+.product-price {
+  font-weight: 700;
+  color: #17271f;
+}
+
+.auth-card {
+  border: 1px solid #e2e6e3;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(17, 24, 20, 0.06);
+}
+
+.auth-card h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.add-button,
+.checkout-button {
+  background: #17271f;
+  border-radius: 8px;
+  font-weight: 600;
+  letter-spacing: 0;
+  transition: background-color 0.15s ease;
+}
+
+.add-button:hover,
+.checkout-button:hover {
+  background: #233b2f;
+}
+
+.secondary-button {
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+/* Panel (Admin & Staff) */
+.panel-body {
+  background: #f4f6f5;
+}
+
+.panel-sidebar {
+  background: #111b16;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.panel-nav-item {
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.panel-nav-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.panel-nav-item.is-active {
+  background: rgba(183, 215, 122, 0.16);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.admin-card,
+.checkout-section,
+.order-list-item,
+.cart-item {
+  border: 1px solid #e3e7e4;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(17, 24, 20, 0.035);
+}
+
+.panel-table thead th {
+  background: #f8f9f8;
+  color: #55615a;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #e3e7e4;
+}
+
+.panel-table tbody tr:hover {
+  background: #fafbfa;
+}
+
+.status-badge {
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 8px;
+}
+
+.ui-dialog {
+  border: 1px solid #dfe4e0;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(17, 24, 20, 0.22);
+}
