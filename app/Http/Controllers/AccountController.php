@@ -38,7 +38,7 @@ class AccountController extends Controller
         $user = Auth::user();
         $validated = $request->validate([
             'display_name' => ['required', 'string', 'max:100'],
-            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => ['nullable', 'string', 'email:filter', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
         ]);
 
         $email = isset($validated['email']) && trim($validated['email']) !== ''

@@ -61,10 +61,16 @@
                            placeholder="000000" required>
 
                     <label for="reset-phone-password">New password</label>
-                    <input id="reset-phone-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                    <span class="password-toggle-wrap">
+                        <input id="reset-phone-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                        @include('partials.password-toggle', ['id' => 'reset-phone-password'])
+                    </span>
 
                     <label for="reset-phone-password-conf">Confirm new password</label>
-                    <input id="reset-phone-password-conf" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
+                    <span class="password-toggle-wrap">
+                        <input id="reset-phone-password-conf" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
+                        @include('partials.password-toggle', ['id' => 'reset-phone-password-conf'])
+                    </span>
 
                     @if ($errors->any())
                         <p class="form-message is-error" role="alert">{{ $errors->first() }}</p>

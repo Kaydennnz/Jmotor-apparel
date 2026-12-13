@@ -37,6 +37,7 @@ class IntegrationsTest extends TestCase
 
         $response->assertRedirect(route('register'));
         $response->assertSessionMissing('demo_otp_code');
+        $response->assertSessionHas('status', 'Verification code sent to 09171234567.');
 
         Http::assertSent(function ($request) {
             return $request->url() === 'http://192.168.1.50:8080/message'
@@ -82,8 +83,9 @@ class IntegrationsTest extends TestCase
         config()->set('jmotor.sms_gateway.url', 'http://192.168.1.50:8080/message');
         config()->set('jmotor.sms_gateway.fallback_to_demo', true);
 
+        Http::preventStrayRequests();
         Http::fake([
-            '*' => Http::response(['error' => 'offline'], 500),
+            '192.168.1.50:8080/*' => Http::response(['error' => 'offline'], 500),
         ]);
 
         $response = $this->post('/register/request-code', [
@@ -92,7 +94,75 @@ class IntegrationsTest extends TestCase
         ]);
 
         $response->assertRedirect(route('register'));
-        $response->assertSessionHas('demo_otp_code');
+        $response->assertSessionHas('demo_otp_code')
+            ->assertSessionHas('status', 'SMS failed. A demo code is shown.');
+
+        $retry = $this->post('/register/request-code', [
+            'method' => 'phone',
+            'phone' => '09179998888',
+        ]);
+
+        $retry->assertRedirect(route('register'))
+            ->assertSessionHas('demo_otp_code')
+            ->assertSessionHas('status', 'SMS failed. A demo code is shown.');
+        Http::assertSentCount(2);
+    }
+
+    public function test_failed_sms_without_demo_code_shows_error_and_allows_retry(): void
+    {
+        config()->set('jmotor.otp_mode', 'gateway');
+        config()->set('jmotor.sms_gateway.url', 'http://192.168.1.50:8080/message');
+        config()->set('jmotor.sms_gateway.fallback_to_demo', false);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            '192.168.1.50:8080/*' => Http::response(['error' => 'offline'], 500),
+        ]);
+
+        $response = $this->from(route('register'))->post('/register/request-code', [
+            'method' => 'phone',
+            'phone' => '09179998887',
+        ]);
+
+        $response->assertRedirect(route('register'))
+            ->assertSessionHasErrors([
+                'phone' => 'SMS could not be sent. Please try again.',
+            ])
+            ->assertSessionMissing('demo_otp_code');
+
+        $retry = $this->followingRedirects()->from(route('register'))->post('/register/request-code', [
+            'method' => 'phone',
+            'phone' => '09179998887',
+        ]);
+
+        $retry->assertOk()
+            ->assertSee('SMS could not be sent. Please try again.');
+        Http::assertSentCount(2);
+    }
+
+    public function test_successful_sms_cooldown_error_is_visible_on_registration_step_two(): void
+    {
+        config()->set('jmotor.otp_mode', 'gateway');
+        config()->set('jmotor.sms_gateway.url', 'http://192.168.1.50:8080/message');
+
+        Http::preventStrayRequests();
+        Http::fake([
+            '192.168.1.50:8080/*' => Http::response(['status' => 'queued'], 200),
+        ]);
+
+        $this->post('/register/request-code', [
+            'method' => 'phone',
+            'phone' => '09179998886',
+        ])->assertRedirect(route('register'));
+
+        $retry = $this->followingRedirects()->from(route('register'))->post('/register/request-code', [
+            'method' => 'phone',
+            'phone' => '09179998886',
+        ]);
+
+        $retry->assertOk()
+            ->assertSee('Please wait 60 seconds before requesting another verification code.');
+        Http::assertSentCount(1);
     }
 
     public function test_paymongo_gcash_checkout_redirects_and_signed_webhook_marks_paid(): void

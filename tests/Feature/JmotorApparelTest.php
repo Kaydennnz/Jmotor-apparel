@@ -68,6 +68,31 @@ class JmotorApparelTest extends TestCase
         ]);
     }
 
+    public function test_registration_verify_step_renders_resend_and_change_forms_for_pending_contacts(): void
+    {
+        $phoneResponse = $this->withSession([
+            'pending_phone' => '09171234567',
+        ])->get(route('register'));
+
+        $phoneResponse->assertOk()
+            ->assertSee(route('register.request-code'))
+            ->assertSee(route('register.reset'))
+            ->assertSee('name="method" value="phone"', false)
+            ->assertSee('name="phone" value="09171234567"', false)
+            ->assertSee('name="_token"', false)
+            ->assertSee('Resend code')
+            ->assertSee('Change')
+            ->assertDontSee('Start over or request a new code');
+
+        $emailResponse = $this->withSession([
+            'pending_email' => 'rider@example.com',
+        ])->get(route('register'));
+
+        $emailResponse->assertOk()
+            ->assertSee('name="method" value="email"', false)
+            ->assertSee('name="email" value="rider@example.com"', false);
+    }
+
     public function test_role_redirects_and_inactive_user_lockout(): void
     {
         // Admin cannot sign in on customer /login
@@ -501,6 +526,38 @@ class JmotorApparelTest extends TestCase
             'phone' => $phone,
             'password' => 'NewRider@123',
         ])->assertRedirect('/');
+    }
+
+    public function test_registration_shows_validation_error_for_email_without_domain_ending(): void
+    {
+        $response = $this->followingRedirects()->withSession([
+            'verified_phone' => '09170000001',
+        ])->from(route('register'))->post(route('register.submit'), [
+            'display_name' => 'Malformed Email Rider',
+            'email' => 'name@gmail',
+            'password' => 'Rider@12345',
+            'password_confirmation' => 'Rider@12345',
+        ]);
+
+        $response->assertOk()
+            ->assertSee('The email field must be a valid email address.');
+        $this->assertDatabaseMissing('users', ['email' => 'name@gmail']);
+    }
+
+    public function test_account_profile_shows_validation_error_for_email_without_domain_ending(): void
+    {
+        $user = User::factory()->create(['email' => 'rider@example.com']);
+
+        $response = $this->followingRedirects()->actingAs($user)
+            ->from(route('account.show'))
+            ->patch(route('account.profile'), [
+                'display_name' => $user->display_name,
+                'email' => 'name@gmail',
+            ]);
+
+        $response->assertOk()
+            ->assertSee('The email field must be a valid email address.');
+        $this->assertSame('rider@example.com', $user->fresh()->email);
     }
 
     public function test_staff_and_admin_can_view_activity_logs_and_customers_cannot(): void

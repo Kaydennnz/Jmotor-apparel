@@ -28,8 +28,11 @@
                        placeholder="staff_juan or you@example.com" value="{{ old('identifier') }}" required>
 
                 <label for="panel-password">Password</label>
-                <input id="panel-password" name="password" type="password"
-                       autocomplete="current-password" required>
+                <span class="password-toggle-wrap">
+                    <input id="panel-password" name="password" type="password"
+                           autocomplete="current-password" required>
+                    @include('partials.password-toggle', ['id' => 'panel-password'])
+                </span>
 
                 @if ($errors->any())
                     <p class="form-message is-error" role="alert">{{ $errors->first() }}</p>

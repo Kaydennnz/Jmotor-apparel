@@ -237,7 +237,8 @@ class AuthController extends Controller
             ->where('created_at', '>', now()->subSeconds(60))
             ->exists();
 
-        if ($recent) {
+        $previousSendFailed = $request->session()->get('registration_sms_failed_phone') === $phone;
+        if ($recent && ! $previousSendFailed) {
             return back()->withInput()->withErrors([
                 'phone' => 'Please wait 60 seconds before requesting another verification code.',
             ]);
@@ -271,7 +272,21 @@ class AuthController extends Controller
             $request->session()->forget('demo_otp_code');
         }
 
-        return redirect()->route('register')->with('status', 'Verification code sent to '.$phone.'.');
+        if ($sentSms) {
+            $request->session()->forget('registration_sms_failed_phone');
+
+            return redirect()->route('register')->with('status', 'Verification code sent to '.$phone.'.');
+        }
+
+        $request->session()->put('registration_sms_failed_phone', $phone);
+
+        if ($request->session()->has('demo_otp_code')) {
+            return redirect()->route('register')->with('status', 'SMS failed. A demo code is shown.');
+        }
+
+        return redirect()->route('register')->withErrors([
+            'phone' => 'SMS could not be sent. Please try again.',
+        ]);
     }
 
     public function verifyCode(Request $request): RedirectResponse
@@ -375,7 +390,7 @@ class AuthController extends Controller
             'last_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
             'display_name' => ['nullable', 'string', 'max:100'],
             'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
-            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['nullable', 'string', 'email:filter', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ], [
             'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',

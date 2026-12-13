@@ -39,15 +39,24 @@
                 @method('PATCH')
                 <div class="ui-field">
                     <label for="panel-cur-pw">Current password</label>
-                    <input id="panel-cur-pw" name="current_password" type="password" autocomplete="current-password" required>
+                    <span class="password-toggle-wrap">
+                        <input id="panel-cur-pw" name="current_password" type="password" autocomplete="current-password" required>
+                        @include('partials.password-toggle', ['id' => 'panel-cur-pw'])
+                    </span>
                 </div>
                 <div class="ui-field">
                     <label for="panel-new-pw">New password</label>
-                    <input id="panel-new-pw" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                    <span class="password-toggle-wrap">
+                        <input id="panel-new-pw" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                        @include('partials.password-toggle', ['id' => 'panel-new-pw'])
+                    </span>
                 </div>
                 <div class="ui-field">
                     <label for="panel-conf-pw">Confirm new password</label>
-                    <input id="panel-conf-pw" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
+                    <span class="password-toggle-wrap">
+                        <input id="panel-conf-pw" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
+                        @include('partials.password-toggle', ['id' => 'panel-conf-pw'])
+                    </span>
                 </div>
                 <button type="submit" class="add-button" style="width: auto;">Update password</button>
             </form>

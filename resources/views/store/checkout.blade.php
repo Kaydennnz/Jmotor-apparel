@@ -114,8 +114,11 @@
                                     </div>
                                     <div>
                                         <label for="card-cvv">CVV</label>
-                                        <input id="card-cvv" type="password" inputmode="numeric" autocomplete="off"
-                                               placeholder="123" maxlength="4">
+                                        <span class="password-toggle-wrap">
+                                            <input id="card-cvv" type="password" inputmode="numeric" autocomplete="off"
+                                                   placeholder="123" maxlength="4">
+                                            @include('partials.password-toggle', ['id' => 'card-cvv'])
+                                        </span>
                                     </div>
                                 </div>
                                 <p id="card-error" class="field-error" aria-live="polite"></p>

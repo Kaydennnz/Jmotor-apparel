@@ -54,8 +54,11 @@
             </div>
 
             <label for="login-password">Password</label>
-            <input id="login-password" name="password" type="password"
-                   autocomplete="current-password" required>
+            <span class="password-toggle-wrap">
+                <input id="login-password" name="password" type="password"
+                       autocomplete="current-password" required>
+                @include('partials.password-toggle', ['id' => 'login-password'])
+            </span>
 
             @if ($errors->any())
                 <p class="form-message is-error" role="alert">{{ $errors->first() }}</p>

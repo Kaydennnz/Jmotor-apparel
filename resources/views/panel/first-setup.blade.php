@@ -61,12 +61,18 @@
                            pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
 
                     <label for="setup-password">New private password</label>
-                    <input id="setup-password" name="password" type="password"
-                           autocomplete="new-password" minlength="8" required>
+                    <span class="password-toggle-wrap">
+                        <input id="setup-password" name="password" type="password"
+                               autocomplete="new-password" minlength="8" required>
+                        @include('partials.password-toggle', ['id' => 'setup-password'])
+                    </span>
 
                     <label for="setup-password-confirm">Confirm new password</label>
-                    <input id="setup-password-confirm" name="password_confirmation" type="password"
-                           autocomplete="new-password" minlength="8" required>
+                    <span class="password-toggle-wrap">
+                        <input id="setup-password-confirm" name="password_confirmation" type="password"
+                               autocomplete="new-password" minlength="8" required>
+                        @include('partials.password-toggle', ['id' => 'setup-password-confirm'])
+                    </span>
 
                     @if ($errors->any())
                         <p class="form-message is-error" role="alert">{{ $errors->first() }}</p>

@@ -83,8 +83,11 @@
 
                 <div class="ui-field">
                     <label for="setting-current-password">Admin password <span style="font-weight: 400; color: rgba(0,0,0,0.55);">(required if changing GCash details)</span></label>
-                    <input id="setting-current-password" name="current_password" type="password"
-                           autocomplete="current-password" placeholder="Only needed when changing GCash name/number">
+                    <span class="password-toggle-wrap">
+                        <input id="setting-current-password" name="current_password" type="password"
+                               autocomplete="current-password" placeholder="Only needed when changing GCash name/number">
+                        @include('partials.password-toggle', ['id' => 'setting-current-password'])
+                    </span>
                 </div>
 
                 <fieldset class="ui-field settings-toggles">

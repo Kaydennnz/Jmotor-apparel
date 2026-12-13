@@ -18,10 +18,16 @@
                    value="{{ old('email', $email) }}" required>
 
             <label for="reset-password">New password</label>
-            <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+            <span class="password-toggle-wrap">
+                <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+                @include('partials.password-toggle', ['id' => 'reset-password'])
+            </span>
 
             <label for="reset-password-confirm">Confirm new password</label>
-            <input id="reset-password-confirm" name="password_confirmation" type="password" autocomplete="new-password" minlength="8" required>
+            <span class="password-toggle-wrap">
+                <input id="reset-password-confirm" name="password_confirmation" type="password" autocomplete="new-password" minlength="8" required>
+                @include('partials.password-toggle', ['id' => 'reset-password-confirm'])
+            </span>
 
             @if ($errors->any())
                 <p class="form-message is-error" role="alert">{{ $errors->first() }}</p>

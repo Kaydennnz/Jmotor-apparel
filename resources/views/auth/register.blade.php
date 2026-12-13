@@ -98,14 +98,21 @@
                 </aside>
             @endif
 
+            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 18px;">
+                <p class="step-label" style="margin: 0;">
+                    Step 2 of 3 · Verify {{ $regMethod === 'email' ? 'email' : 'phone' }} ({{ $pendingEmail ?: $pendingPhone }})
+                </p>
+                <form method="POST" action="{{ route('register.reset') }}">
+                    @csrf
+                    <button class="secondary-button" type="submit" style="width: auto; margin: 0; padding: 0;">Change</button>
+                </form>
+            </div>
+
             <form method="POST" action="{{ route('register.verify-code') }}" class="register-step">
                 @csrf
                 @if ($pendingPhone)
                     <input type="hidden" name="phone" value="{{ $pendingPhone }}">
                 @endif
-                <p class="step-label">
-                    Step 2 of 3 · Verify {{ $regMethod === 'email' ? 'email' : 'phone' }} ({{ $pendingEmail ?: $pendingPhone }})
-                </p>
                 <label for="register-code">Six-digit verification code</label>
                 <input id="register-code" name="code" type="text" inputmode="numeric"
                        autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"
@@ -118,9 +125,15 @@
                 <button class="add-button" type="submit">Verify code</button>
             </form>
 
-            <form method="POST" action="{{ route('register.reset') }}" style="margin-top: 0.75rem;">
+            <form method="POST" action="{{ route('register.request-code') }}" style="margin-top: 0.75rem;">
                 @csrf
-                <button class="secondary-button" type="submit" style="width: 100%;">Start over or request a new code</button>
+                <input type="hidden" name="method" value="{{ $regMethod }}">
+                @if ($pendingEmail)
+                    <input type="hidden" name="email" value="{{ $pendingEmail }}">
+                @else
+                    <input type="hidden" name="phone" value="{{ $pendingPhone }}">
+                @endif
+                <button class="secondary-button" type="submit">Resend code</button>
             </form>
         @else
             <form method="POST" action="{{ route('register.submit') }}" class="register-step">
@@ -140,7 +153,7 @@
                        autocomplete="family-name" maxlength="40" value="{{ old('last_name') }}" required>
 
                 @if ($verifiedPhone)
-                    <label for="register-email">Email (optional — for order updates &amp; password reset)</label>
+                    <label for="register-email">Email (optional)</label>
                     <input id="register-email" name="email" type="email"
                            autocomplete="email" maxlength="255" placeholder="you@example.com" value="{{ old('email') }}">
                 @else
@@ -155,12 +168,18 @@
                 @endif
 
                 <label for="register-password">Password</label>
-                <input id="register-password" name="password" type="password"
-                       autocomplete="new-password" minlength="8" required>
+                <span class="password-toggle-wrap">
+                    <input id="register-password" name="password" type="password"
+                           autocomplete="new-password" minlength="8" required>
+                    @include('partials.password-toggle', ['id' => 'register-password'])
+                </span>
 
                 <label for="confirm-password">Confirm password</label>
-                <input id="confirm-password" name="password_confirmation" type="password"
-                       autocomplete="new-password" minlength="8" required>
+                <span class="password-toggle-wrap">
+                    <input id="confirm-password" name="password_confirmation" type="password"
+                           autocomplete="new-password" minlength="8" required>
+                    @include('partials.password-toggle', ['id' => 'confirm-password'])
+                </span>
 
                 @if ($errors->any())
                     <p class="form-message is-error" role="alert">{{ $errors->first() }}</p>

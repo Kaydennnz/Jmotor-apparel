@@ -101,7 +101,10 @@
                                         </div>
                                         <div class="ui-field">
                                             <label>New password (leave blank to keep current)</label>
-                                            <input name="password" type="password" minlength="8" autocomplete="new-password">
+                                            <span class="password-toggle-wrap">
+                                                <input id="edit-staff-password-{{ $member->id }}" name="password" type="password" minlength="8" autocomplete="new-password">
+                                                @include('partials.password-toggle', ['id' => 'edit-staff-password-'.$member->id])
+                                            </span>
                                         </div>
                                     </div>
                                     <div class="ui-dialog-footer">
@@ -183,14 +186,20 @@
                     </div>
                     <div class="ui-field">
                         <label for="new-admin-password">New Admin password</label>
-                        <input id="new-admin-password" name="password" type="password" minlength="8" autocomplete="new-password">
+                        <span class="password-toggle-wrap">
+                            <input id="new-admin-password" name="password" type="password" minlength="8" autocomplete="new-password">
+                            @include('partials.password-toggle', ['id' => 'new-admin-password'])
+                        </span>
                     </div>
                 </div>
             </div>
 
             <div class="ui-field" style="max-width: 360px;">
                 <label for="transfer-current-pw">Confirm with your current Admin password</label>
-                <input id="transfer-current-pw" name="current_password" type="password" autocomplete="current-password" required>
+                <span class="password-toggle-wrap">
+                    <input id="transfer-current-pw" name="current_password" type="password" autocomplete="current-password" required>
+                    @include('partials.password-toggle', ['id' => 'transfer-current-pw'])
+                </span>
             </div>
 
             <button type="submit" class="danger-button" style="width: auto;">Apply Admin Access Change</button>
@@ -231,7 +240,10 @@
             </div>
             <div class="ui-field">
                 <label for="staff-password">Initial password</label>
-                <input id="staff-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                <span class="password-toggle-wrap">
+                    <input id="staff-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+                    @include('partials.password-toggle', ['id' => 'staff-password'])
+                </span>
             </div>
         </div>
         <div class="ui-dialog-footer">
