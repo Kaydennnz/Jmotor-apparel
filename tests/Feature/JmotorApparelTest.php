@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Address;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
@@ -9,8 +10,10 @@ use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\StockLog;
 use App\Models\User;
+use App\Services\EmailOtpService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class JmotorApparelTest extends TestCase
@@ -63,9 +66,29 @@ class JmotorApparelTest extends TestCase
         $this->assertAuthenticated();
         $this->assertDatabaseHas('users', [
             'phone' => '09171234567',
+            'first_name' => 'Rider',
+            'middle_name' => 'M.',
+            'last_name' => 'Juan',
             'display_name' => 'Rider M. Juan',
             'role' => 'customer',
         ]);
+    }
+
+    public function test_registration_rejects_composed_names_over_display_name_limit(): void
+    {
+        $this->withSession(['verified_phone' => '09176667777'])
+            ->from(route('register'))
+            ->post(route('register.submit'), [
+                'first_name' => str_repeat('A', 40),
+                'middle_name' => str_repeat('B', 30),
+                'last_name' => str_repeat('C', 40),
+                'password' => 'Rider@12345',
+                'password_confirmation' => 'Rider@12345',
+            ])
+            ->assertRedirect(route('register'))
+            ->assertSessionHasErrors('first_name');
+
+        $this->assertDatabaseMissing('users', ['phone' => '09176667777']);
     }
 
     public function test_registration_verify_step_renders_resend_and_change_forms_for_pending_contacts(): void
@@ -179,6 +202,174 @@ class JmotorApparelTest extends TestCase
             'order_id' => $order->id,
             'status' => 'refund_pending',
         ]);
+    }
+
+    public function test_unverified_customer_cannot_use_cod_but_other_methods_are_available(): void
+    {
+        $customer = User::factory()->create([
+            'phone' => '09171234567',
+            'phone_verified' => false,
+        ]);
+        $variant = ProductVariant::query()->firstOrFail();
+        $this->actingAs($customer)
+            ->post('/cart/items', [
+                'variant_id' => $variant->id,
+                'quantity' => 1,
+            ])
+            ->assertRedirect();
+
+        $checkout = $this->actingAs($customer)
+            ->get('/checkout')
+            ->assertOk()
+            ->assertSee('Verify your phone number to use Cash on Delivery')
+            ->assertSee(route('account.show'), false)
+            ->assertSee('GCash')
+            ->assertSee('Card (Simulated Demo)');
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<input[^>]*name="payment_method"[^>]*value="cod"[^>]*disabled[^>]*>/',
+                $checkout->getContent()
+            )
+        );
+
+        $checkoutData = [
+            'recipient_name' => 'Unverified Buyer',
+            'recipient_phone' => '09998887777',
+            'street_address' => '1 Delivery Lane',
+            'barangay' => 'San Antonio',
+            'city' => 'Pasig',
+            'province' => 'Metro Manila',
+            'postal_code' => '1605',
+        ];
+
+        $this->actingAs($customer)
+            ->post('/checkout', array_merge($checkoutData, [
+                'payment_method' => 'cod',
+            ]))
+            ->assertSessionHasErrors([
+                'payment_method' => 'Verify your phone number to use Cash on Delivery.',
+            ]);
+        $this->assertDatabaseCount('orders', 0);
+
+        $this->actingAs($customer)
+            ->post('/checkout', array_merge($checkoutData, [
+                'payment_method' => 'card',
+            ]))
+            ->assertRedirect('/orders');
+
+        $order = Order::query()->where('user_id', $customer->id)->firstOrFail();
+        $this->assertSame('card', $order->payments()->firstOrFail()->method);
+    }
+
+    public function test_delivery_notes_are_optional_limited_and_snapshotted_on_orders(): void
+    {
+        $customer = User::factory()->create();
+        $addressData = [
+            'recipient_name' => 'Delivery Note Buyer',
+            'recipient_phone' => '09181112222',
+            'street_address' => '45 Moto St',
+            'barangay' => 'San Antonio',
+            'city' => 'Pasig',
+            'province' => 'Metro Manila',
+            'postal_code' => '1605',
+        ];
+
+        $this->actingAs($customer)
+            ->put('/account/address', array_merge($addressData, [
+                'delivery_note' => str_repeat('x', 256),
+            ]))
+            ->assertSessionHasErrors('delivery_note');
+
+        $savedNote = 'Call when outside.';
+        $this->actingAs($customer)
+            ->put('/account/address', array_merge($addressData, [
+                'delivery_note' => $savedNote,
+            ]))
+            ->assertRedirect('/account');
+        $this->assertSame(
+            $savedNote,
+            Address::query()->where('user_id', $customer->id)->firstOrFail()->delivery_note
+        );
+
+        $variant = ProductVariant::query()->firstOrFail();
+        $this->actingAs($customer)
+            ->post('/cart/items', [
+                'variant_id' => $variant->id,
+                'quantity' => 1,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($customer)
+            ->get('/account')
+            ->assertOk()
+            ->assertSee($savedNote);
+        $this->actingAs($customer)
+            ->get('/checkout')
+            ->assertOk()
+            ->assertSee($savedNote);
+
+        $deliveryNote = 'Leave at the side gate <b>not the front door</b>.';
+        $checkoutData = array_merge($addressData, [
+            'payment_method' => 'cod',
+        ]);
+        $this->actingAs($customer)
+            ->post('/checkout', array_merge($checkoutData, [
+                'delivery_note' => str_repeat('x', 256),
+            ]))
+            ->assertSessionHasErrors('delivery_note');
+        $this->assertDatabaseCount('orders', 0);
+
+        $this->actingAs($customer)
+            ->post('/checkout', array_merge($checkoutData, [
+                'delivery_note' => $deliveryNote,
+            ]))
+            ->assertRedirect('/orders');
+
+        $order = Order::query()->where('user_id', $customer->id)->firstOrFail();
+        $this->assertSame($deliveryNote, $order->delivery_note);
+        $this->assertSame(
+            $deliveryNote,
+            Address::query()->where('user_id', $customer->id)->firstOrFail()->delivery_note
+        );
+
+        $this->actingAs($customer)
+            ->put('/account/address', array_merge($addressData, [
+                'delivery_note' => 'Updated after purchase.',
+            ]))
+            ->assertRedirect('/account');
+        $this->assertSame($deliveryNote, $order->fresh()->delivery_note);
+
+        $escapedNote = htmlspecialchars($deliveryNote, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $this->actingAs($customer)
+            ->get('/orders')
+            ->assertOk()
+            ->assertSee('Delivery note:', false)
+            ->assertSee($escapedNote, false)
+            ->assertDontSee($deliveryNote, false);
+
+        $staff = User::query()->where('role', 'staff')->firstOrFail();
+        $this->actingAs($staff)
+            ->get(route('staff.orders', ['view' => $order->id]))
+            ->assertOk()
+            ->assertSee('Delivery note:', false)
+            ->assertSee($escapedNote, false)
+            ->assertDontSee($deliveryNote, false);
+
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $this->actingAs($admin)
+            ->get(route('admin.orders', ['view' => $order->id]))
+            ->assertOk()
+            ->assertSee('Delivery note:', false)
+            ->assertSee($escapedNote, false)
+            ->assertDontSee($deliveryNote, false);
+
+        $this->actingAs($admin)
+            ->get("/panel/orders/{$order->id}/receipt")
+            ->assertOk()
+            ->assertSee('Delivery note:', false)
+            ->assertSee($escapedNote, false)
+            ->assertDontSee($deliveryNote, false);
     }
 
     public function test_staff_gcash_verification_order_fulfillment_and_stock_adjustment(): void
@@ -338,6 +529,26 @@ class JmotorApparelTest extends TestCase
         $admin = User::query()->where('role', 'admin')->firstOrFail();
         $staff = User::query()->where('role', 'staff')->firstOrFail();
 
+        $staff->update([
+            'first_name' => 'Updated',
+            'middle_name' => 'Staff',
+            'last_name' => 'Name',
+        ]);
+        $this->actingAs($staff)
+            ->patch('/panel/account/profile', [
+                'display_name' => 'Self Updated Staff',
+                'email' => $staff->email,
+            ])
+            ->assertRedirect('/panel/account');
+        $this->assertNull($staff->fresh()->first_name);
+        $this->assertNull($staff->fresh()->middle_name);
+        $this->assertNull($staff->fresh()->last_name);
+
+        $staff->update([
+            'first_name' => 'Updated',
+            'middle_name' => 'Staff',
+            'last_name' => 'Name',
+        ]);
         $this->actingAs($admin)
             ->post('/admin/categories', ['name' => 'Helmets'])
             ->assertRedirect('/admin/categories');
@@ -351,6 +562,9 @@ class JmotorApparelTest extends TestCase
             ])
             ->assertRedirect('/admin/staff');
         $this->assertSame('Updated Staff Name', $staff->fresh()->display_name);
+        $this->assertNull($staff->fresh()->first_name);
+        $this->assertNull($staff->fresh()->middle_name);
+        $this->assertNull($staff->fresh()->last_name);
 
         // Packing slip view accessible by staff
         $customer = User::factory()->create();
@@ -379,6 +593,7 @@ class JmotorApparelTest extends TestCase
     {
         $customer = User::factory()->create([
             'display_name' => 'Old Name',
+            'email' => 'account.rider@example.com',
         ]);
 
         $this->actingAs($customer)
@@ -390,12 +605,54 @@ class JmotorApparelTest extends TestCase
         $this->actingAs($customer)
             ->get('/account')
             ->assertOk()
-            ->assertSee('Account Settings');
+            ->assertSee('Account Settings')
+            ->assertSee('Current name:')
+            ->assertSee('Old Name')
+            ->assertSeeInOrder([
+                'New login phone number (requires OTP verification)',
+                'Send verification code',
+            ])
+            ->assertSeeInOrder([
+                'Default Shipping Address',
+                'Save address',
+            ]);
 
         $this->actingAs($customer)
-            ->patch('/account/profile', ['display_name' => 'New Rider Name'])
+            ->patch('/account/profile', [
+                'first_name' => '',
+                'middle_name' => '',
+                'last_name' => '',
+                'email' => 'account.rider@example.com',
+            ])
+            ->assertRedirect('/account');
+        $this->assertSame('Old Name', $customer->fresh()->display_name);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'first_name' => 'New',
+                'middle_name' => 'Rider',
+                'last_name' => 'Name',
+                'email' => 'account.rider@example.com',
+            ])
             ->assertRedirect('/account');
         $this->assertSame('New Rider Name', $customer->fresh()->display_name);
+        $this->assertSame('New', $customer->fresh()->first_name);
+        $this->assertSame('Rider', $customer->fresh()->middle_name);
+        $this->assertSame('Name', $customer->fresh()->last_name);
+        $this->assertSame('account.rider@example.com', $customer->fresh()->email);
+
+        $customerWithoutEmail = User::factory()->create(['email' => null]);
+        $this->actingAs($customerWithoutEmail)
+            ->patch('/account/profile', [
+                'first_name' => 'No Email',
+                'middle_name' => '',
+                'last_name' => 'Change',
+                'email' => '',
+            ])
+            ->assertRedirect('/account')
+            ->assertSessionHas('status', 'Profile updated.');
+        $this->assertSame('No Email Change', $customerWithoutEmail->fresh()->display_name);
+        $this->assertNull($customerWithoutEmail->fresh()->email);
 
         $this->actingAs($customer)
             ->patch('/account/password', [
@@ -421,6 +678,14 @@ class JmotorApparelTest extends TestCase
             'user_id' => $customer->id,
             'city' => 'Marikina',
         ]);
+
+        $this->actingAs($customer)
+            ->get('/account')
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Default Shipping Address',
+                'Save changes',
+            ]);
     }
 
     public function test_buy_now_places_order_without_touching_existing_cart(): void
@@ -492,13 +757,23 @@ class JmotorApparelTest extends TestCase
 
         $user = User::query()->where('phone', $phone)->firstOrFail();
         $this->assertSame('juan.reyes@example.com', $user->email);
+        $this->assertSame('Juan', $user->first_name);
+        $this->assertSame('Cruz', $user->middle_name);
+        $this->assertSame('Reyes', $user->last_name);
 
-        // Update email in Account Settings
+        // Request an email change and verify it before saving the new address.
         $this->actingAs($user)
             ->patch('/account/profile', [
-                'display_name' => 'Juan C. Reyes',
                 'email' => 'juan.new@example.com',
+                'current_password' => 'Rider@12345',
             ])
+            ->assertRedirect('/account')
+            ->assertSessionHasErrors('email');
+        $this->assertSame('juan.reyes@example.com', $user->fresh()->email);
+
+        $emailChangeCode = session('demo_email_change_otp_code');
+        $this->actingAs($user)
+            ->post('/account/email/verify', ['code' => $emailChangeCode])
             ->assertRedirect('/account');
         $this->assertSame('juan.new@example.com', $user->fresh()->email);
 
@@ -528,6 +803,54 @@ class JmotorApparelTest extends TestCase
         ])->assertRedirect('/');
     }
 
+    public function test_customer_name_parts_are_optional_until_a_name_change_and_must_fit_display_name(): void
+    {
+        $customer = User::factory()->create(['display_name' => 'Legacy Whole Name']);
+
+        $this->actingAs($customer)
+            ->get('/account')
+            ->assertOk()
+            ->assertSee('Current name:')
+            ->assertSee('Legacy Whole Name')
+            ->assertSee('name="first_name"', false)
+            ->assertSee('autocomplete="given-name"', false)
+            ->assertSee('value=""', false);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'first_name' => '',
+                'middle_name' => 'Middle',
+                'last_name' => '',
+            ])
+            ->assertSessionHasErrors(['first_name', 'last_name']);
+        $this->assertSame('Legacy Whole Name', $customer->fresh()->display_name);
+        $this->assertNull($customer->fresh()->first_name);
+
+        $firstName = str_repeat('A', 40);
+        $middleName = str_repeat('B', 30);
+        $lastName = str_repeat('C', 28);
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'first_name' => $firstName,
+                'middle_name' => $middleName,
+                'last_name' => $lastName,
+            ])
+            ->assertRedirect('/account');
+
+        $expectedName = $firstName.' '.$middleName.' '.$lastName;
+        $this->assertSame(100, mb_strlen($expectedName));
+        $this->assertSame($expectedName, $customer->fresh()->display_name);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'first_name' => $firstName,
+                'middle_name' => $middleName,
+                'last_name' => str_repeat('C', 29),
+            ])
+            ->assertSessionHasErrors('last_name');
+        $this->assertSame($expectedName, $customer->fresh()->display_name);
+    }
+
     public function test_registration_shows_validation_error_for_email_without_domain_ending(): void
     {
         $response = $this->followingRedirects()->withSession([
@@ -551,7 +874,6 @@ class JmotorApparelTest extends TestCase
         $response = $this->followingRedirects()->actingAs($user)
             ->from(route('account.show'))
             ->patch(route('account.profile'), [
-                'display_name' => $user->display_name,
                 'email' => 'name@gmail',
             ]);
 
@@ -667,6 +989,12 @@ class JmotorApparelTest extends TestCase
             'comment' => 'Fits great and arrived fast!',
         ]);
 
+        $this->actingAs($customer)
+            ->get('/orders')
+            ->assertOk()
+            ->assertSee('Reviewed')
+            ->assertSee('5/5');
+
         // Duplicate review on same item is blocked
         $this->actingAs($customer)
             ->post("/orders/items/{$orderItem->id}/review", ['rating' => 4])
@@ -724,9 +1052,25 @@ class JmotorApparelTest extends TestCase
             'password' => 'Rider@12345',
         ])->assertRedirect('/');
 
+        $this->actingAs($customer)
+            ->post('/account/phone/request-code', [
+                'new_phone' => '09189998877',
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->actingAs($customer)
+            ->post('/account/phone/request-code', [
+                'new_phone' => '09189998877',
+                'current_password' => 'WrongPassword@123',
+            ])
+            ->assertSessionHasErrors('current_password');
+
         // Request phone change OTP
         $this->actingAs($customer)
-            ->post('/account/phone/request-code', ['new_phone' => '09189998877'])
+            ->post('/account/phone/request-code', [
+                'new_phone' => '09189998877',
+                'current_password' => 'Rider@12345',
+            ])
             ->assertRedirect('/account');
 
         $demoCode = session('demo_phone_otp_code');
@@ -737,6 +1081,212 @@ class JmotorApparelTest extends TestCase
             ->assertRedirect('/account');
 
         $this->assertSame('09189998877', $customer->fresh()->phone);
+    }
+
+    public function test_customer_email_change_requires_password_and_verification_and_removal_requires_password(): void
+    {
+        config([
+            'jmotor.otp_mode' => 'demo',
+            'mail.default' => 'array',
+        ]);
+        $customer = User::factory()->create([
+            'display_name' => 'Email Rider',
+            'email' => 'old.rider@example.com',
+            'password_hash' => 'Password@123',
+        ]);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'email' => 'new.rider@example.com',
+            ])
+            ->assertSessionHasErrors('current_password');
+        $this->assertSame('old.rider@example.com', $customer->fresh()->email);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'email' => 'new.rider@example.com',
+                'current_password' => 'WrongPassword@123',
+            ])
+            ->assertSessionHasErrors('current_password');
+        $this->assertSame('old.rider@example.com', $customer->fresh()->email);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'email' => 'new.rider@example.com',
+                'current_password' => 'Password@123',
+            ])
+            ->assertRedirect('/account')
+            ->assertSessionHasErrors([
+                'email' => 'We could not send a verification code. Please try again.',
+            ]);
+
+        $this->assertSame('old.rider@example.com', $customer->fresh()->email);
+        $this->assertSame('new.rider@example.com', session('pending_email_change'));
+        $demoCode = session('demo_email_change_otp_code');
+        $this->assertNotEmpty($demoCode);
+
+        $this->actingAs($customer)
+            ->post('/account/email/request-code', [
+                'current_password' => 'Password@123',
+            ])
+            ->assertSessionHasErrors([
+                'email' => 'We could not send a verification code. Please try again.',
+            ]);
+        $this->assertFalse(Cache::has(
+            'email_change_otp_cooldown:'.$customer->id.':'.sha1('new.rider@example.com')
+        ));
+
+        $this->actingAs($customer)
+            ->post('/account/email/verify', ['code' => '000000'])
+            ->assertSessionHasErrors('code');
+        $this->assertSame('old.rider@example.com', $customer->fresh()->email);
+
+        $demoCode = session('demo_email_change_otp_code');
+        $this->actingAs($customer)
+            ->post('/account/email/verify', ['code' => $demoCode])
+            ->assertRedirect('/account')
+            ->assertSessionHas('status', 'Email address updated.');
+        $this->assertSame('new.rider@example.com', $customer->fresh()->email);
+        $this->assertSame('Email Rider', $customer->fresh()->display_name);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'email' => '',
+                'current_password' => 'WrongPassword@123',
+            ])
+            ->assertSessionHasErrors('current_password');
+        $this->assertSame('new.rider@example.com', $customer->fresh()->email);
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'email' => '',
+                'current_password' => 'Password@123',
+            ])
+            ->assertRedirect('/account');
+        $this->assertNull($customer->fresh()->email);
+        $this->assertSame('Email Rider', $customer->fresh()->display_name);
+    }
+
+    public function test_email_change_delivery_cooldown_attempt_limit_and_expiry(): void
+    {
+        config(['mail.default' => 'array']);
+        $codes = [];
+        $this->mock(EmailOtpService::class)
+            ->shouldReceive('sendOtp')
+            ->twice()
+            ->andReturnUsing(function (string $email, string $code, string $subject) use (&$codes): bool {
+                $codes[] = $code;
+
+                return true;
+            });
+
+        $customer = User::factory()->create([
+            'email' => 'before.rider@example.com',
+            'password_hash' => 'Password@123',
+        ]);
+        $email = 'after.rider@example.com';
+
+        $this->actingAs($customer)
+            ->patch('/account/profile', [
+                'email' => $email,
+                'current_password' => 'Password@123',
+            ])
+            ->assertRedirect('/account')
+            ->assertSessionHas(
+                'status',
+                'Verification code sent to '.$email.'. Your current email remains unchanged until you verify it.'
+            );
+        $this->assertSame('before.rider@example.com', $customer->fresh()->email);
+
+        $this->actingAs($customer)
+            ->post('/account/email/request-code', [
+                'current_password' => 'Password@123',
+            ])
+            ->assertSessionHasErrors([
+                'email' => 'Please wait 60 seconds before requesting another verification code.',
+            ]);
+
+        $wrongCode = $codes[0] === '000000' ? '111111' : '000000';
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->actingAs($customer)
+                ->post('/account/email/verify', ['code' => $wrongCode])
+                ->assertSessionHasErrors('code');
+        }
+
+        $this->actingAs($customer)
+            ->post('/account/email/verify', ['code' => $codes[0]])
+            ->assertSessionHasErrors([
+                'code' => 'Too many verification attempts. Request a new code.',
+            ]);
+        $this->assertSame('before.rider@example.com', $customer->fresh()->email);
+
+        $this->travel(61)->seconds();
+        $this->actingAs($customer)
+            ->post('/account/email/request-code', [
+                'current_password' => 'Password@123',
+            ])
+            ->assertSessionHas('status');
+
+        $this->travel(5)->minutes();
+        $this->travel(1)->seconds();
+        $this->actingAs($customer)
+            ->post('/account/email/verify', ['code' => $codes[1]])
+            ->assertSessionHasErrors([
+                'code' => 'Verification code is invalid or expired.',
+            ]);
+        $this->assertSame('before.rider@example.com', $customer->fresh()->email);
+    }
+
+    public function test_registration_email_send_failure_is_visible_and_can_be_retried_immediately(): void
+    {
+        config([
+            'jmotor.otp_mode' => 'demo',
+            'mail.default' => 'array',
+        ]);
+        $email = 'retry.rider@example.com';
+        $cooldownKey = 'email_otp_cooldown:'.sha1($email);
+
+        $this->followingRedirects()
+            ->from('/register')
+            ->post('/register/request-code', [
+                'method' => 'email',
+                'email' => $email,
+            ])
+            ->assertOk()
+            ->assertSee('We could not send a verification code. Please try again.')
+            ->assertDontSee('Please wait 60 seconds');
+
+        $this->assertNotEmpty(session('demo_otp_code'));
+        $this->assertFalse(Cache::has($cooldownKey));
+
+        $this->followingRedirects()
+            ->from('/register')
+            ->post('/register/request-code', [
+                'method' => 'email',
+                'email' => $email,
+            ])
+            ->assertOk()
+            ->assertSee('We could not send a verification code. Please try again.')
+            ->assertDontSee('Please wait 60 seconds');
+        $this->assertFalse(Cache::has($cooldownKey));
+    }
+
+    public function test_registration_email_is_reported_sent_only_after_delivery_is_accepted(): void
+    {
+        $this->mock(EmailOtpService::class)
+            ->shouldReceive('sendOtp')
+            ->once()
+            ->andReturn(true);
+
+        $email = 'sent.rider@example.com';
+        $this->post('/register/request-code', [
+            'method' => 'email',
+            'email' => $email,
+        ])->assertRedirect('/register')
+            ->assertSessionHas('status', 'Verification code sent to '.$email.'.')
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue(Cache::has('email_otp_cooldown:'.sha1($email)));
     }
 
     public function test_email_registration_plus63_checkout_staff_username_panel_account_and_admin_transfer(): void
@@ -775,7 +1325,7 @@ class JmotorApparelTest extends TestCase
             'city' => 'Zamboanga City',
             'province' => 'Zamboanga City (Independent City)',
             'postal_code' => '7000',
-            'payment_method' => 'cod',
+            'payment_method' => 'card',
         ])->assertRedirect('/orders');
 
         $this->assertDatabaseHas('orders', [

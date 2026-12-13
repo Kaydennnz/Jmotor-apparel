@@ -137,6 +137,7 @@ class CheckoutOrderController extends Controller
             'city' => ['required', 'string', 'max:100'],
             'province' => ['required', 'string', 'max:100'],
             'postal_code' => ['required', 'string', 'max:20'],
+            'delivery_note' => ['nullable', 'string', 'max:255'],
             'payment_method' => ['required', Rule::in(['cod', 'gcash', 'card'])],
             'reference_number' => ['nullable', 'string', 'max:255'],
             'proof_image' => ['nullable', 'image', 'max:3072'],
@@ -145,6 +146,12 @@ class CheckoutOrderController extends Controller
         ]);
 
         $paymentMethod = $validated['payment_method'];
+        if ($paymentMethod === 'cod' && ! Auth::user()->phone_verified) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Verify your phone number to use Cash on Delivery.',
+            ]);
+        }
+
         $referenceNumber = isset($validated['reference_number']) ? trim($validated['reference_number']) : null;
         $paymentStatus = 'unpaid';
         $proofImagePath = null;
@@ -234,6 +241,9 @@ class CheckoutOrderController extends Controller
                 'city' => trim($validated['city']),
                 'province' => trim($validated['province']),
                 'postal_code' => trim($validated['postal_code']),
+                'delivery_note' => isset($validated['delivery_note']) && trim($validated['delivery_note']) !== ''
+                    ? trim($validated['delivery_note'])
+                    : null,
             ];
 
             if ($existingDefault) {
@@ -293,6 +303,7 @@ class CheckoutOrderController extends Controller
                 'recipient_name' => $addressPayload['recipient_name'],
                 'recipient_phone' => $addressPayload['recipient_phone'],
                 'shipping_address' => $shippingAddress,
+                'delivery_note' => $addressPayload['delivery_note'],
                 'status' => 'pending',
                 'total_amount' => $totalAmount,
             ]);

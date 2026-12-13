@@ -65,6 +65,8 @@ Route::middleware('role:customer')->group(function () {
 
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile');
+    Route::post('/account/email/request-code', [AccountController::class, 'requestEmailChangeCode'])->name('account.email.request-code');
+    Route::post('/account/email/verify', [AccountController::class, 'verifyEmailChange'])->name('account.email.verify');
     Route::post('/account/phone/request-code', [AccountController::class, 'requestPhoneChangeCode'])->name('account.phone.request-code');
     Route::post('/account/phone/verify', [AccountController::class, 'verifyPhoneChange'])->name('account.phone.verify');
     Route::post('/account/phone/reset', [AccountController::class, 'resetPhoneChange'])->name('account.phone.reset');

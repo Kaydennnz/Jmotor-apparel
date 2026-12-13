@@ -125,6 +125,11 @@
                         <h3 style="margin: 14px 0 6px; font-size: 0.95rem;">Shipping address</h3>
                         <p class="order-detail-address" style="margin: 0 0 14px;">{{ $order->recipient_name }} · {{ $order->recipient_phone }}
 {{ $order->shipping_address }}</p>
+                        @if ($order->delivery_note)
+                            <p class="order-detail-address" style="margin: 0 0 14px; white-space: pre-line;">
+                                <strong>Delivery note:</strong> {{ $order->delivery_note }}
+                            </p>
+                        @endif
 
                         <h3 style="margin: 14px 0 8px; font-size: 0.95rem;">Items</h3>
                         <div class="order-detail-items">

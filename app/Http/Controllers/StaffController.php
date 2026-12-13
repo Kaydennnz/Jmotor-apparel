@@ -7,7 +7,6 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusLog;
 use App\Models\Payment;
-use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\StaffAttendance;
@@ -156,7 +155,7 @@ class StaffController extends Controller
 
         return view('panel.receipt', [
             'order' => $order,
-            'settings' => \App\Models\Setting::current(),
+            'settings' => Setting::current(),
         ]);
     }
 
@@ -264,10 +263,18 @@ class StaffController extends Controller
             ? strtolower(trim($validated['email']))
             : null;
 
-        $user->update([
-            'display_name' => trim($validated['display_name']),
+        $updates = [
             'email' => $email,
-        ]);
+        ];
+        $displayName = trim($validated['display_name']);
+        if ($displayName !== $user->display_name) {
+            $updates['display_name'] = $displayName;
+            $updates['first_name'] = null;
+            $updates['middle_name'] = null;
+            $updates['last_name'] = null;
+        }
+
+        $user->update($updates);
 
         return redirect()->route('panel.account')->with('status', 'Account profile updated.');
     }

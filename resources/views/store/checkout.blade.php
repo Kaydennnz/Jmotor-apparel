@@ -20,12 +20,20 @@
         </section>
     @else
         @php
-            $anyPaymentEnabled = $settings->payment_cod_enabled || $settings->payment_gcash_enabled || $settings->payment_card_enabled;
+            $canUseCod = $settings->payment_cod_enabled && auth()->user()->phone_verified;
+            $anyPaymentEnabled = $canUseCod || $settings->payment_gcash_enabled || $settings->payment_card_enabled;
             $defaultMethod = old('payment_method');
+            if ($defaultMethod === 'cod' && ! $canUseCod) {
+                $defaultMethod = null;
+            }
             if (! $defaultMethod) {
-                if ($settings->payment_cod_enabled) $defaultMethod = 'cod';
-                elseif ($settings->payment_gcash_enabled) $defaultMethod = 'gcash';
-                elseif ($settings->payment_card_enabled) $defaultMethod = 'card';
+                if ($canUseCod) {
+                    $defaultMethod = 'cod';
+                } elseif ($settings->payment_gcash_enabled) {
+                    $defaultMethod = 'gcash';
+                } elseif ($settings->payment_card_enabled) {
+                    $defaultMethod = 'card';
+                }
             }
         @endphp
 
@@ -47,9 +55,17 @@
 
                         @if ($settings->payment_cod_enabled)
                             <label>
-                                <input type="radio" name="payment_method" value="cod" {{ $defaultMethod === 'cod' ? 'checked' : '' }} required>
+                                <input type="radio" name="payment_method" value="cod"
+                                       {{ $canUseCod ? '' : 'disabled' }}
+                                       {{ $defaultMethod === 'cod' ? 'checked' : '' }} required>
                                 Cash on delivery (COD)
                             </label>
+                            @unless (auth()->user()->phone_verified)
+                                <p class="field-error">
+                                    Verify your phone number to use Cash on Delivery.
+                                    <a href="{{ route('account.show') }}">Go to account settings</a>
+                                </p>
+                            @endunless
                         @endif
 
                         @if ($settings->payment_gcash_enabled)
@@ -67,7 +83,7 @@
                         @endif
 
                         @if (! $anyPaymentEnabled)
-                            <p class="field-error">No payment methods are currently enabled by the shop.</p>
+                            <p class="field-error">No payment methods are currently available.</p>
                         @endif
 
                         @if ($settings->payment_gcash_enabled)

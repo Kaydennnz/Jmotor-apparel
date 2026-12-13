@@ -12,21 +12,37 @@
     @if ($errors->any())
         <p class="page-message" role="alert">{{ $errors->first() }}</p>
     @endif
+    @if (session('status'))
+        <p class="page-message" role="status">{{ session('status') }}</p>
+    @endif
 
     <div class="account-settings-grid">
         <section class="checkout-section">
             <h2>Profile</h2>
-            <form method="POST" action="{{ route('account.profile') }}" class="panel-form" data-confirm="Save profile name changes?">
+            <form method="POST" action="{{ route('account.profile') }}" class="panel-form" data-confirm="Save profile changes?">
                 @csrf
                 @method('PATCH')
                 <div class="ui-field">
                     <label for="acc-phone">Phone number</label>
                     <input id="acc-phone" type="text" value="{{ $user->phone ? '+63 '.\App\Support\PhoneHelper::toTenDigits($user->phone) : 'Not set' }}" disabled>
                 </div>
+                @if (! $user->first_name && ! $user->middle_name && ! $user->last_name)
+                    <p>Current name: <strong>{{ $user->display_name }}</strong>. Leave all name fields blank to keep it unchanged.</p>
+                @endif
                 <div class="ui-field">
-                    <label for="acc-name">Full name</label>
-                    <input id="acc-name" name="display_name" type="text" maxlength="100"
-                           value="{{ old('display_name', $user->display_name) }}" required>
+                    <label for="acc-first-name">First name</label>
+                    <input id="acc-first-name" name="first_name" type="text" maxlength="40"
+                           autocomplete="given-name" value="{{ old('first_name', $user->first_name) }}">
+                </div>
+                <div class="ui-field">
+                    <label for="acc-middle-name">Middle name (optional)</label>
+                    <input id="acc-middle-name" name="middle_name" type="text" maxlength="30"
+                           autocomplete="additional-name" value="{{ old('middle_name', $user->middle_name) }}">
+                </div>
+                <div class="ui-field">
+                    <label for="acc-last-name">Last name</label>
+                    <input id="acc-last-name" name="last_name" type="text" maxlength="40"
+                           autocomplete="family-name" value="{{ old('last_name', $user->last_name) }}">
                 </div>
                 <div class="ui-field">
                     <label for="acc-email">Email (optional)</label>
@@ -34,9 +50,50 @@
                            placeholder="you@example.com"
                            value="{{ old('email', $user->email) }}">
                 </div>
-                <button type="submit" class="add-button">Save profile</button>
+                <div class="ui-field">
+                    <label for="acc-email-current-password">Current password (required to change or remove email)</label>
+                    <span class="password-toggle-wrap">
+                        <input id="acc-email-current-password" name="current_password" type="password" autocomplete="current-password">
+                        @include('partials.password-toggle', ['id' => 'acc-email-current-password'])
+                    </span>
+                </div>
+                <button type="submit" class="add-button">Save changes</button>
             </form>
         </section>
+
+        @if ($pendingEmailChange)
+            <section class="checkout-section" aria-labelledby="email-change-heading">
+                <h2 id="email-change-heading">Verify new email</h2>
+                <p>A verification code was requested for <strong>{{ $pendingEmailChange }}</strong>. Your current email stays on your account until the code is verified.</p>
+                @if ($demoEmailChangeCode)
+                    <div class="demo-otp-box" role="status" style="margin-bottom: 12px;">
+                        <p class="demo-otp-title">Email Preview (Demo Mode)</p>
+                        <p class="demo-otp-text">Your email change code is <strong>{{ $demoEmailChangeCode }}</strong></p>
+                    </div>
+                @endif
+                <form method="POST" action="{{ route('account.email.verify') }}" class="panel-form">
+                    @csrf
+                    <div class="ui-field">
+                        <label for="acc-email-code">Enter the 6-digit verification code</label>
+                        <input id="acc-email-code" name="code" type="text" inputmode="numeric"
+                               pattern="[0-9]{6}" maxlength="6" placeholder="000000" required>
+                    </div>
+                    <button type="submit" class="add-button" style="width: auto;">Verify new email</button>
+                </form>
+                <form method="POST" action="{{ route('account.email.request-code') }}" class="panel-form" style="margin-top: 10px;">
+                    @csrf
+                    <div class="ui-field">
+                        <label for="acc-email-resend-password">Current password to resend the code</label>
+                        <span class="password-toggle-wrap">
+                            <input id="acc-email-resend-password" name="current_password" type="password"
+                                   autocomplete="current-password" required>
+                            @include('partials.password-toggle', ['id' => 'acc-email-resend-password'])
+                        </span>
+                    </div>
+                    <button type="submit" class="secondary-button" style="width: auto;">Resend code</button>
+                </form>
+            </section>
+        @endif
 
         <section class="checkout-section">
             <h2>Change Password</h2>
@@ -95,6 +152,14 @@
                 <form method="POST" action="{{ route('account.phone.request-code') }}" class="panel-form">
                     @csrf
                     <div class="ui-field">
+                        <label for="acc-phone-current-password">Current password (required)</label>
+                        <span class="password-toggle-wrap">
+                            <input id="acc-phone-current-password" name="current_password" type="password"
+                                   autocomplete="current-password" required>
+                            @include('partials.password-toggle', ['id' => 'acc-phone-current-password'])
+                        </span>
+                    </div>
+                    <div class="ui-field">
                         <label for="acc-new-phone">New login phone number (requires OTP verification)</label>
                         <div class="phone-input-wrap">
                             <span class="phone-prefix">+63</span>
@@ -113,7 +178,7 @@
                 @csrf
                 @method('PUT')
                 @include('partials.ph-address-fields', ['prefix' => 'acc', 'savedAddress' => $address])
-                <button type="submit" class="add-button" style="margin-top: 10px;">Save address</button>
+                <button type="submit" class="add-button" style="margin-top: 10px;">{{ $address ? 'Save changes' : 'Save address' }}</button>
             </form>
         </section>
     </div>

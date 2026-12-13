@@ -37,6 +37,9 @@
         <p style="margin: 0 0 16px; line-height: 1.5;">
             <strong>Ship to:</strong> {{ $order->recipient_name }} ({{ $order->recipient_phone }})<br>
             {{ $order->shipping_address }}<br>
+            @if ($order->delivery_note)
+                <strong>Delivery note:</strong> <span style="white-space: pre-line;">{{ $order->delivery_note }}</span><br>
+            @endif
             <strong>Status:</strong> {{ ucfirst($order->status) }}
             @if ($order->payments->first())
                 · <strong>Payment:</strong> {{ strtoupper($order->payments->first()->method) }} ({{ $order->payments->first()->status }})

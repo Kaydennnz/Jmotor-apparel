@@ -93,6 +93,9 @@
                     <h3 class="detail-subheading">Shipping address</h3>
                     <p class="detail-address" style="white-space: pre-line;">{{ $selectedOrder->recipient_name }} · {{ $selectedOrder->recipient_phone }}
 {{ $selectedOrder->shipping_address }}</p>
+                    @if ($selectedOrder->delivery_note)
+                        <p class="detail-address" style="white-space: pre-line;"><strong>Delivery note:</strong> {{ $selectedOrder->delivery_note }}</p>
+                    @endif
                 </div>
 
                 <div>

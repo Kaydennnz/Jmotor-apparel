@@ -14,6 +14,7 @@ class Order extends Model
         'recipient_name',
         'recipient_phone',
         'shipping_address',
+        'delivery_note',
         'status',
         'total_amount',
     ];

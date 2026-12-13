@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\VerificationCode;
+use App\Services\EmailOtpService;
 use App\Services\SmsService;
 use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
@@ -14,7 +15,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Validator as ValidationValidator;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -161,7 +164,7 @@ class AuthController extends Controller
 
         if ($method === 'email') {
             $validated = $request->validate([
-                'email' => ['required', 'string', 'email', 'max:255'],
+                'email' => ['required', 'string', 'email:filter', 'max:255'],
             ]);
 
             $email = strtolower(trim($validated['email']));
@@ -183,24 +186,13 @@ class AuthController extends Controller
                 'code_hash' => Hash::make($code),
                 'attempts' => 0,
             ], now()->addMinutes(5));
-            Cache::put("email_otp_cooldown:{$keyHash}", true, now()->addSeconds(60));
-
-            $sentReal = false;
-            try {
-                if (config('mail.default') !== 'log') {
-                    Mail::raw(
-                        "Your Jmotor Apparel verification code is: {$code}\n\nThis code expires in 5 minutes.",
-                        function ($message) use ($email) {
-                            $message->to($email)->subject('Jmotor Apparel — Email Verification Code');
-                        }
-                    );
-                    $sentReal = true;
-                }
-            } catch (\Throwable $e) {
-                Log::warning('Registration email OTP failed; using fallback.', [
-                    'email' => $email,
-                    'error' => $e->getMessage(),
-                ]);
+            $sentReal = app(EmailOtpService::class)->sendOtp(
+                $email,
+                $code,
+                'Jmotor Apparel — Email Verification Code'
+            );
+            if ($sentReal) {
+                Cache::put("email_otp_cooldown:{$keyHash}", true, now()->addSeconds(60));
             }
 
             $request->session()->forget(['verified_phone', 'verified_email', 'pending_phone']);
@@ -212,7 +204,13 @@ class AuthController extends Controller
                 $request->session()->forget('demo_otp_code');
             }
 
-            return redirect()->route('register')->with('status', 'Verification code sent to '.$email.'.');
+            if ($sentReal) {
+                return redirect()->route('register')->with('status', 'Verification code sent to '.$email.'.');
+            }
+
+            return redirect()->route('register')->withErrors([
+                'email' => 'We could not send a verification code. Please try again.',
+            ]);
         }
 
         $normalizedPhone = PhoneHelper::normalize((string) $request->input('phone', ''));
@@ -384,7 +382,7 @@ class AuthController extends Controller
             $request->merge(['phone' => PhoneHelper::normalize((string) $request->input('phone'))]);
         }
 
-        $validated = $request->validate([
+        $rules = [
             'first_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
             'middle_name' => ['nullable', 'string', 'max:30'],
             'last_name' => ['required_without:display_name', 'nullable', 'string', 'max:40'],
@@ -392,16 +390,53 @@ class AuthController extends Controller
             'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/', 'unique:users,phone'],
             'email' => ['nullable', 'string', 'email:filter', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ], [
+        ];
+        $validator = Validator::make($request->all(), $rules, [
             'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
         ]);
+        $validator->after(function (ValidationValidator $validator) use ($request): void {
+            $nameParts = array_map(
+                fn (string $field): string => is_string($request->input($field))
+                    ? trim($request->input($field))
+                    : '',
+                ['first_name', 'middle_name', 'last_name']
+            );
+            $hasNameParts = collect($nameParts)->contains(fn (string $part): bool => $part !== '');
+            $fullName = $hasNameParts
+                ? implode(' ', array_filter($nameParts, fn (string $part): bool => $part !== ''))
+                : (is_string($request->input('display_name'))
+                    ? trim($request->input('display_name'))
+                    : '');
 
-        $fullName = isset($validated['first_name'])
+            if ($hasNameParts && $nameParts[0] === '') {
+                $validator->errors()->add('first_name', 'First name is required when entering name parts.');
+            }
+            if ($hasNameParts && $nameParts[2] === '') {
+                $validator->errors()->add('last_name', 'Last name is required when entering name parts.');
+            }
+            if ($fullName === '') {
+                $validator->errors()->add('first_name', 'First name is required.');
+                $validator->errors()->add('last_name', 'Last name is required.');
+            }
+
+            if (mb_strlen($fullName) > 100) {
+                $validator->errors()->add('first_name', 'The combined name must not exceed 100 characters.');
+            }
+        });
+        $validated = $validator->validate();
+
+        $nameParts = [
+            trim((string) ($validated['first_name'] ?? '')),
+            trim((string) ($validated['middle_name'] ?? '')),
+            trim((string) ($validated['last_name'] ?? '')),
+        ];
+        $hasNameParts = collect($nameParts)->contains(fn (string $part): bool => $part !== '');
+        $fullName = $hasNameParts
             ? trim(implode(' ', array_filter([
-                trim((string) $validated['first_name']),
-                trim((string) ($validated['middle_name'] ?? '')),
-                trim((string) ($validated['last_name'] ?? '')),
-            ])))
+                $nameParts[0],
+                $nameParts[1],
+                $nameParts[2],
+            ], fn (string $part): bool => $part !== '')))
             : trim((string) $validated['display_name']);
 
         $finalPhone = $verifiedPhone ?: ($validated['phone'] ?? null);
@@ -431,7 +466,10 @@ class AuthController extends Controller
             'phone' => $finalPhone,
             'email' => $finalEmail,
             'password_hash' => $validated['password'],
-            'display_name' => mb_substr($fullName, 0, 100),
+            'first_name' => $hasNameParts ? $nameParts[0] : null,
+            'middle_name' => $hasNameParts && $nameParts[1] !== '' ? $nameParts[1] : null,
+            'last_name' => $hasNameParts ? $nameParts[2] : null,
+            'display_name' => $fullName,
             'role' => 'customer',
             'phone_verified' => (bool) $verifiedPhone,
             'is_active' => true,

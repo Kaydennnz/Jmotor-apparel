@@ -564,6 +564,11 @@ class AdminController extends Controller
             'shift_start' => ! empty($validated['shift_start']) ? $validated['shift_start'].':00' : ($user->shift_start ?: '08:00:00'),
             'shift_end' => ! empty($validated['shift_end']) ? $validated['shift_end'].':00' : ($user->shift_end ?: '17:00:00'),
         ];
+        if ($updates['display_name'] !== $user->display_name) {
+            $updates['first_name'] = null;
+            $updates['middle_name'] = null;
+            $updates['last_name'] = null;
+        }
         if (! empty($validated['password'])) {
             $updates['password_hash'] = $validated['password'];
             $updates['must_change_password'] = true;

@@ -18,6 +18,7 @@ class Address extends Model
         'city',
         'province',
         'postal_code',
+        'delivery_note',
         'is_default',
         'created_at',
     ];

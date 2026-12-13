@@ -10,6 +10,7 @@
     $cityVal = old('city', $savedAddress?->city ?? '');
     $barangayVal = old('barangay', $savedAddress?->barangay ?? '');
     $postalVal = old('postal_code', $savedAddress?->postal_code ?? '');
+    $deliveryNoteVal = old('delivery_note', $savedAddress?->delivery_note ?? '');
 @endphp
 
 <div class="ph-address-widget" data-ph-address>
@@ -78,6 +79,11 @@
             <input id="{{ $addrPrefix }}-street" name="street_name" type="text" maxlength="170"
                    placeholder="e.g. 123 Rider Ave" value="{{ $streetNameVal }}" required>
         </div>
+    </div>
+    <div class="ui-field">
+        <label for="{{ $addrPrefix }}-delivery-note">Delivery note (optional)</label>
+        <textarea id="{{ $addrPrefix }}-delivery-note" name="delivery_note" maxlength="255"
+                  rows="3" placeholder="Add delivery instructions (255 characters max)">{{ $deliveryNoteVal }}</textarea>
     </div>
     <input type="hidden" name="street_address" id="{{ $addrPrefix }}-street-combined" value="{{ $rawStreet }}">
 </div>
