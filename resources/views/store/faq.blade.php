@@ -31,8 +31,8 @@
         <section class="checkout-section">
             <h2>How do I register an account?</h2>
             <p>
-                Click <strong>Register</strong> and enter an 11-digit Philippine mobile number (<code>09XXXXXXXXX</code>).
-                Enter the 6-digit verification code to verify your number and set your display name and password.
+                Click <strong>Register</strong> and choose either a Philippine mobile number (<code>+63 9XXXXXXXXX</code>)
+                or an <strong>Email address</strong>. Enter the 6-digit verification code to verify your contact and set your full name and password.
             </p>
         </section>
 

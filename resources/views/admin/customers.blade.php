@@ -7,7 +7,7 @@
     <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
         <h1 id="admin-customers-heading">Customers</h1>
         <form method="GET" action="{{ route('admin.customers') }}" class="order-filters" style="margin: 0;">
-            <input type="search" name="q" value="{{ $q }}" placeholder="Search name, phone, or email..." aria-label="Search customers">
+            <input type="search" name="q" value="{{ $q }}" placeholder="Search name, phone, email..." aria-label="Search customers" style="min-width: 270px;">
             <select name="status" aria-label="Filter by status" onchange="this.form.submit()">
                 <option value="active" {{ $statusFilter === 'active' ? 'selected' : '' }}>Active</option>
                 <option value="archived" {{ $statusFilter === 'archived' ? 'selected' : '' }}>Archived</option>

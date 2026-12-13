@@ -17,6 +17,7 @@ class Setting extends Model
         'address',
         'gcash_name',
         'gcash_number',
+        'gcash_qr_image',
         'payment_cod_enabled',
         'payment_gcash_enabled',
         'payment_card_enabled',

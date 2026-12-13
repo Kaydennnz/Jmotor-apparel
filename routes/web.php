@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutOrderController;
+use App\Http\Controllers\PayMongoWebhookController;
 use App\Http\Controllers\StaffController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('active')-
 
 Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
 Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->middleware('throttle:10,1')->name('password.email');
+Route::post('/forgot-password/phone/request', [AuthController::class, 'requestPhonePasswordReset'])->middleware('throttle:10,1')->name('password.phone.request');
+Route::post('/forgot-password/phone/reset', [AuthController::class, 'resetPasswordByPhone'])->middleware('throttle:10,1')->name('password.phone.reset');
+Route::post('/forgot-password/phone/clear', [AuthController::class, 'clearPhonePasswordReset'])->name('password.phone.clear');
 Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
 
@@ -56,6 +60,7 @@ Route::middleware('role:customer')->group(function () {
 
     Route::get('/orders', [CheckoutOrderController::class, 'orders'])->name('orders.index');
     Route::post('/orders/{order}/cancel', [CheckoutOrderController::class, 'cancelOrder'])->name('orders.cancel');
+    Route::post('/orders/{order}/return-request', [CheckoutOrderController::class, 'requestReturn'])->name('orders.return-request');
     Route::post('/orders/items/{orderItem}/review', [CheckoutOrderController::class, 'storeReview'])->name('orders.items.review');
 
     Route::get('/account', [AccountController::class, 'show'])->name('account.show');
@@ -101,6 +106,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('/categories', [AdminController::class, 'categories'])->name('categories');
     Route::post('/categories', [AdminController::class, 'storeCategory'])->name('categories.store');
     Route::patch('/categories/{category}', [AdminController::class, 'updateCategory'])->name('categories.update');
+    Route::delete('/categories/{category}', [AdminController::class, 'destroyCategory'])->name('categories.destroy');
 
     Route::get('/products', [AdminController::class, 'products'])->name('products');
     Route::post('/products', [AdminController::class, 'storeProduct'])->name('products.store');
@@ -126,3 +132,6 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
     Route::put('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
 });
+
+// Payment Gateway Webhooks
+Route::post('/webhooks/paymongo', [PayMongoWebhookController::class, 'handle'])->name('webhooks.paymongo');

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Address;
 use App\Models\User;
 use App\Models\VerificationCode;
+use App\Services\SmsService;
 use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,7 +101,11 @@ class AccountController extends Controller
         ]);
 
         $request->session()->put('pending_new_phone', $newPhone);
-        if (config('jmotor.otp_mode') === 'demo') {
+
+        $sms = app(SmsService::class);
+        $sentSms = $sms->sendOtp($newPhone, $code);
+
+        if ($sms->shouldStoreDemoCode($sentSms)) {
             $request->session()->put('demo_phone_otp_code', $code);
         } else {
             $request->session()->forget('demo_phone_otp_code');

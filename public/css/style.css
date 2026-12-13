@@ -4065,3 +4065,420 @@ body {
 .panel-body .panel-table tbody td {
   border-bottom: 1px solid #eaeff4;
 }
+
+/* ==========================================================================
+   QA Polish & Consistency Fixes (Panel, Storefront Header, Modals, Forms)
+   ========================================================================== */
+.panel-body {
+  overflow-x: hidden;
+}
+
+.panel-main-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.panel-main {
+  min-width: 0;
+}
+
+@media (min-width: 861px) {
+  .panel-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 18px 14px;
+  }
+
+  .panel-sidebar .panel-nav {
+    gap: 3px;
+    margin-top: 12px;
+  }
+
+  .panel-sidebar .panel-nav-item {
+    padding: 8px 12px;
+  }
+
+  .panel-sidebar .panel-sidebar-footer {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+}
+
+.panel-nav-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #5d87ff;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.panel-nav-item.is-active .panel-nav-badge {
+  background: #ffffff;
+  color: #5d87ff;
+}
+
+.panel-nav-badge.is-warning {
+  background: #ffae1f;
+  color: #1f2937;
+}
+
+/* Fix cart icon contrast in storefront topbar */
+.topbar .account-links a.cart-icon-link {
+  color: #ffffff;
+  background: #1d332a;
+  border-color: #355243;
+}
+
+.topbar .account-links a.cart-icon-link:hover {
+  color: #b7d46c;
+  border-color: #b7d46c;
+}
+
+/* Fix checkboxes in /admin/settings and forms */
+.settings-toggles .admin-active-field {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: auto;
+}
+
+.settings-toggles .admin-active-field input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px;
+  max-width: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  accent-color: #5d87ff;
+}
+
+/* Fix KPI grid wrapping & chart range toggle active highlight */
+.panel-body .dashboard-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+}
+
+.dashboard-chart-toggle .secondary-button.is-active {
+  background: #5d87ff;
+  color: #ffffff;
+  border-color: #5d87ff;
+}
+
+/* Fix filter & inline action button stretching / wrapping */
+.panel-filters .add-button,
+.panel-filters .secondary-button,
+.staff-stock-filters .add-button,
+.staff-stock-filters .secondary-button {
+  width: auto;
+  white-space: nowrap;
+}
+
+.inline-action-form {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+/* Boxed error banner inside panel */
+.panel-body .page-message {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-weight: 500;
+}
+
+/* Prevent modal action button clipping on 720px-800px desktop viewports */
+.product-dialog,
+.ui-detail-dialog {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.product-dialog .dialog-cart-row {
+  padding-bottom: 6px;
+}
+
+.ui-detail-dialog .ui-dialog-footer {
+  padding-bottom: 16px;
+}
+
+/* ==========================================================================
+   Unified Monochrome Theme for Admin & Staff Panels + Floating Toasts
+   ========================================================================== */
+.panel-body {
+  background: #f7f7f7;
+  color: #000000;
+}
+
+.panel-sidebar {
+  background: #ffffff;
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  color: #000000;
+}
+
+.panel-sidebar .brand,
+.panel-sidebar .brand span {
+  color: #000000;
+}
+
+.panel-brand {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.panel-brand-sub,
+.panel-nav-section,
+.panel-user-role,
+.panel-topbar-meta {
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.panel-nav-item {
+  color: rgba(0, 0, 0, 0.72);
+  border-radius: 10px;
+}
+
+.panel-nav-item:hover {
+  background: #f2f0f1;
+  color: #000000;
+}
+
+.panel-nav-item.is-active {
+  background: #000000;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.panel-nav-badge {
+  background: #f0f0f0;
+  color: #000000;
+}
+
+.panel-nav-item.is-active .panel-nav-badge {
+  background: #ffffff;
+  color: #000000;
+}
+
+.panel-nav-badge.is-warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.panel-sidebar-footer {
+  background: #fafafa;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.panel-user strong,
+.panel-topbar-title {
+  color: #000000;
+}
+
+.panel-topbar {
+  background: #ffffff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.panel-body .admin-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.panel-body .dashboard-stat-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  transition: border-color 0.15s ease;
+}
+
+.panel-body .dashboard-stat-card:hover {
+  border-color: #000000;
+}
+
+.panel-body .dashboard-stat-label,
+.panel-body .dashboard-stat-sub {
+  color: rgba(0, 0, 0, 0.58);
+}
+
+.panel-body .dashboard-stat-value {
+  color: #000000;
+}
+
+.panel-body .add-button {
+  background: #000000;
+  color: #ffffff;
+  border-color: #000000;
+}
+
+.panel-body .add-button:hover {
+  background: #222222;
+}
+
+.dashboard-chart-toggle .secondary-button.is-active {
+  background: #000000;
+  color: #ffffff;
+  border-color: #000000;
+}
+
+.settings-toggles .admin-active-field input[type="checkbox"] {
+  accent-color: #000000;
+}
+
+.panel-body .panel-table thead th {
+  background: #f7f7f7;
+  color: rgba(0, 0, 0, 0.65);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.panel-body .panel-table tbody td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* Floating auto-dismiss toast (replaces static full-width green banner) */
+.panel-auth-body {
+  background: #f7f7f7;
+  color: #000000;
+}
+
+.panel-auth-body .panel-auth-brand .brand,
+.panel-auth-body .panel-auth-brand .brand span {
+  color: #000000;
+}
+
+.panel-auth-body .panel-auth-tag {
+  background: #000000;
+  color: #ffffff;
+}
+
+.panel-auth-body .add-button {
+  background: #000000;
+  color: #ffffff;
+  border-color: #000000;
+}
+
+.panel-auth-body .add-button:hover {
+  background: #222222;
+}
+
+.ui-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #111111;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  animation: uiToastIn 0.22s ease-out;
+}
+
+.ui-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+
+.ui-toast-close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.ui-toast-close:hover {
+  color: #ffffff;
+}
+
+.ui-toast.is-hiding {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+@keyframes uiToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Single-row toolbar and compact actions for /admin/products */
+.admin-products-filters {
+  grid-template-columns: minmax(200px, 1.5fr) minmax(150px, 1fr) minmax(140px, 0.9fr) auto;
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .admin-products-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-products-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.admin-products-actions .admin-small-button,
+.admin-products-actions form {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* Compact table cells & controls so panel tables fit cleanly on laptop screens */
+.panel-body .panel-table {
+  font-size: 0.88rem;
+}
+
+.panel-body .panel-table th,
+.panel-body .panel-table td {
+  padding: 10px 10px;
+}
+
+.admin-products-actions {
+  gap: 5px;
+}
+
+.admin-products-actions .admin-small-button {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.secondary-button.ui-btn {
+  border: 1px solid rgba(0, 0, 0, 0.22);
+}

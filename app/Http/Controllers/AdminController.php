@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\OrderStatusLog;
@@ -284,6 +285,8 @@ class AdminController extends Controller
             'is_active' => $request->boolean('is_active'),
         ]);
 
+        AuditLog::record(Auth::id(), 'product.updated', 'Product', $product->id, "Updated product {$product->name}", $request->ip());
+
         return back()->with('status', 'Product updated.');
     }
 
@@ -305,7 +308,8 @@ class AdminController extends Controller
             'name' => ['required', 'string', 'max:100', 'unique:categories,name'],
         ]);
 
-        Category::query()->create(['name' => trim($validated['name'])]);
+        $cat = Category::query()->create(['name' => trim($validated['name'])]);
+        AuditLog::record(Auth::id(), 'category.created', 'Category', $cat->id, "Created category {$cat->name}", $request->ip());
 
         return redirect()->route('admin.categories')->with('status', 'Category created.');
     }
@@ -317,8 +321,25 @@ class AdminController extends Controller
         ]);
 
         $category->update(['name' => trim($validated['name'])]);
+        AuditLog::record(Auth::id(), 'category.updated', 'Category', $category->id, "Renamed category to {$category->name}", $request->ip());
 
         return redirect()->route('admin.categories')->with('status', 'Category updated.');
+    }
+
+    public function destroyCategory(Request $request, Category $category): RedirectResponse
+    {
+        if ($category->products()->exists()) {
+            return redirect()->route('admin.categories')->withErrors([
+                'category' => 'Cannot delete a category that still has products.',
+            ]);
+        }
+
+        $catName = $category->name;
+        $catId = $category->id;
+        $category->delete();
+        AuditLog::record(Auth::id(), 'category.deleted', 'Category', $catId, "Deleted category {$catName}", $request->ip());
+
+        return redirect()->route('admin.categories')->with('status', 'Category deleted.');
     }
 
     public function storeVariant(Request $request, Product $product): RedirectResponse
@@ -406,6 +427,7 @@ class AdminController extends Controller
     {
         $nextActive = $request->boolean('active');
         $variant->update(['is_active' => $nextActive]);
+        AuditLog::record(Auth::id(), 'variant.toggled', 'ProductVariant', $variant->id, ($nextActive ? 'Reactivated' : 'Deactivated')." variant {$variant->sku}", $request->ip());
 
         return back()->with('status', $nextActive ? 'Variant reactivated.' : 'Variant deactivated.');
     }
@@ -414,6 +436,7 @@ class AdminController extends Controller
     {
         $nextActive = $request->boolean('active');
         $product->update(['is_active' => $nextActive]);
+        AuditLog::record(Auth::id(), 'product.toggled', 'Product', $product->id, ($nextActive ? 'Restored' : 'Archived')." product {$product->name}", $request->ip());
 
         return back()->with('status', $nextActive ? 'Product restored to catalog.' : 'Product moved to archive.');
     }
@@ -745,6 +768,7 @@ class AdminController extends Controller
 
         $nextActive = $request->boolean('is_active');
         $user->update(['is_active' => $nextActive]);
+        AuditLog::record(Auth::id(), 'customer.toggled', 'User', $user->id, ($nextActive ? 'Reactivated' : 'Deactivated')." customer {$user->display_name}", $request->ip());
 
         return back()->with('status', $nextActive ? 'Customer account reactivated.' : 'Customer account deactivated.');
     }
@@ -967,16 +991,22 @@ class AdminController extends Controller
 
     public function updateSettings(Request $request): RedirectResponse
     {
+        $request->merge([
+            'contact_phone' => PhoneHelper::normalize((string) $request->input('contact_phone', '')),
+            'gcash_number' => PhoneHelper::normalize((string) $request->input('gcash_number', '')),
+        ]);
+
         $validated = $request->validate([
             'shop_name' => ['required', 'string', 'max:150'],
             'contact_phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
             'address' => ['required', 'string', 'max:255'],
             'gcash_name' => ['required', 'string', 'max:100'],
             'gcash_number' => ['required', 'string', 'regex:/^09\d{9}$/'],
+            'gcash_qr_image' => ['nullable', 'image', 'max:3072'],
             'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000'],
         ], [
-            'contact_phone.regex' => 'Contact phone must be an 11-digit Philippine mobile number (09XXXXXXXXX).',
-            'gcash_number.regex' => 'GCash number must be an 11-digit Philippine mobile number (09XXXXXXXXX).',
+            'contact_phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
+            'gcash_number.regex' => 'Enter a valid Philippine GCash mobile number (+63 9XXXXXXXXX).',
         ]);
 
         $codEnabled = $request->boolean('payment_cod_enabled');
@@ -989,20 +1019,59 @@ class AdminController extends Controller
                 ->withErrors(['payment_cod_enabled' => 'At least one payment method must remain enabled.']);
         }
 
+        $settings = Setting::current();
+        $newGcashName = trim($validated['gcash_name']);
+        $newGcashNumber = trim($validated['gcash_number']);
+        $qrUploading = $request->hasFile('gcash_qr_image');
+        $qrRemoving = $request->boolean('remove_gcash_qr') && $settings->gcash_qr_image !== null;
+        $gcashChanged = $newGcashName !== $settings->gcash_name
+            || $newGcashNumber !== $settings->gcash_number
+            || $qrUploading
+            || $qrRemoving;
+
+        if ($gcashChanged) {
+            $currentAdmin = Auth::user();
+            $currentPassword = (string) $request->input('current_password', '');
+            if ($currentPassword === '' || ! $currentAdmin?->password_hash || ! Hash::check($currentPassword, $currentAdmin->password_hash)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['current_password' => 'Enter your current admin password to change GCash account details.']);
+            }
+        }
+
+        $gcashQrPath = $settings->gcash_qr_image;
+        if ($qrRemoving) {
+            $gcashQrPath = null;
+        }
+        if ($qrUploading) {
+            $dir = public_path('images/settings');
+            if (! is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+            $file = $request->file('gcash_qr_image');
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+            $filename = 'gcash-qr-'.Str::lower(Str::random(10)).'.'.$ext;
+            $file->move($dir, $filename);
+            $gcashQrPath = '/images/settings/'.$filename;
+        }
+
         Setting::query()->updateOrCreate(
             ['id' => 1],
             [
                 'shop_name' => trim($validated['shop_name']),
                 'contact_phone' => trim($validated['contact_phone']),
                 'address' => trim($validated['address']),
-                'gcash_name' => trim($validated['gcash_name']),
-                'gcash_number' => trim($validated['gcash_number']),
+                'gcash_name' => $newGcashName,
+                'gcash_number' => $newGcashNumber,
+                'gcash_qr_image' => $gcashQrPath,
                 'low_stock_threshold' => (int) $validated['low_stock_threshold'],
                 'payment_cod_enabled' => $codEnabled,
                 'payment_gcash_enabled' => $gcashEnabled,
                 'payment_card_enabled' => $cardEnabled,
             ]
         );
+
+        AuditLog::record(Auth::id(), 'settings.updated', 'Setting', 1, 'Updated shop and payment settings', $request->ip());
 
         return redirect()->route('admin.settings')->with('status', 'Shop settings updated.');
     }

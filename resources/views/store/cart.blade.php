@@ -12,10 +12,6 @@
         <a class="continue-shopping" href="{{ route('catalog') }}">Continue shopping</a>
     </div>
 
-    @if (session('status'))
-        <p class="success-banner" role="status">{{ session('status') }}</p>
-    @endif
-
     @if ($errors->any())
         <p class="cart-page-message" role="alert">{{ $errors->first() }}</p>
     @endif

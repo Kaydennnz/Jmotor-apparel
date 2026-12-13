@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductReview;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -29,7 +30,6 @@ class CatalogController extends Controller
             ->with([
                 'category',
                 'variants' => fn ($vq) => $vq->where('is_active', true)->orderBy('size')->orderBy('color')->orderBy('id'),
-                'reviews' => fn ($rq) => $rq->with(['user', 'variant'])->orderByDesc('created_at')->orderByDesc('id'),
             ])
             ->where('is_active', true)
             ->orderBy('name');
@@ -45,14 +45,25 @@ class CatalogController extends Controller
             });
         }
 
-        $products = $query->get()->map(function (Product $product) {
+        $baseProducts = $query->get();
+        $reviewsByProduct = ProductReview::query()
+            ->with(['orderItem.variant', 'orderItem.order.user'])
+            ->whereHas('orderItem.variant', fn ($vq) => $vq->whereIn('product_id', $baseProducts->pluck('id')))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy(fn (ProductReview $r) => $r->orderItem?->variant?->product_id);
+
+        $products = $baseProducts->map(function (Product $product) use ($reviewsByProduct) {
             $minPrice = $product->variants->min('price');
             $product->setAttribute('from_price', $minPrice !== null ? (float) $minPrice : null);
             $product->setAttribute('total_stock', (int) $product->variants->sum('stock'));
-            $reviewCount = $product->reviews->count();
-            $avgRating = $reviewCount > 0 ? round((float) $product->reviews->avg('rating'), 1) : null;
+            $reviews = $reviewsByProduct->get($product->id, collect());
+            $reviewCount = $reviews->count();
+            $avgRating = $reviewCount > 0 ? round((float) $reviews->avg('rating'), 1) : null;
             $product->setAttribute('review_count', $reviewCount);
             $product->setAttribute('avg_rating', $avgRating);
+            $product->setRelation('reviews', $reviews);
 
             return $product;
         });
@@ -73,8 +84,8 @@ class CatalogController extends Controller
                 'avgRating' => $product->avg_rating,
                 'reviewCount' => $product->review_count,
                 'reviews' => $product->reviews->take(15)->map(fn ($r) => [
-                    'author' => $r->user?->display_name ?? 'Verified Rider',
-                    'variant' => trim(($r->variant?->size ?: 'Default').' · '.($r->variant?->color ?: 'Default')),
+                    'author' => $r->orderItem?->order?->user?->display_name ?? 'Verified Rider',
+                    'variant' => trim(($r->orderItem?->variant?->size ?: 'Default').' · '.($r->orderItem?->variant?->color ?: 'Default')),
                     'rating' => (int) $r->rating,
                     'tags' => $r->tags ?? [],
                     'comment' => $r->comment,

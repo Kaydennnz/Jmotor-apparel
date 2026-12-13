@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\VerificationCode;
+use App\Services\SmsService;
 use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -261,7 +262,10 @@ class AuthController extends Controller
         $request->session()->forget(['verified_phone', 'verified_email', 'pending_email']);
         $request->session()->put('pending_phone', $phone);
 
-        if (config('jmotor.otp_mode') === 'demo') {
+        $sms = app(SmsService::class);
+        $sentSms = $sms->sendOtp($phone, $code);
+
+        if ($sms->shouldStoreDemoCode($sentSms)) {
             $request->session()->put('demo_otp_code', $code);
         } else {
             $request->session()->forget('demo_otp_code');
@@ -534,6 +538,123 @@ class AuthController extends Controller
         $loginRoute = in_array($user->role, ['staff', 'admin'], true) ? 'panel.login' : 'login';
 
         return redirect()->route($loginRoute)->with('status', 'Your password has been reset. You can now log in.');
+    }
+
+    public function requestPhonePasswordReset(Request $request): RedirectResponse
+    {
+        $normalizedPhone = PhoneHelper::normalize((string) $request->input('phone', ''));
+        $request->merge(['phone' => $normalizedPhone]);
+
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'regex:/^09\d{9}$/'],
+        ], [
+            'phone.regex' => 'Enter a valid Philippine mobile number (+63 9XXXXXXXXX).',
+        ]);
+
+        $phone = $validated['phone'];
+        $user = User::query()->where('phone', $phone)->where('is_active', true)->first();
+        if (! $user) {
+            return back()->withInput()->withErrors([
+                'phone' => 'No active account found with that mobile number.',
+            ]);
+        }
+
+        $recent = VerificationCode::query()
+            ->where('phone', $phone)
+            ->where('created_at', '>', now()->subSeconds(60))
+            ->exists();
+
+        if ($recent) {
+            return back()->withInput()->withErrors([
+                'phone' => 'Please wait 60 seconds before requesting another verification code.',
+            ]);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+        VerificationCode::query()
+            ->where('phone', $phone)
+            ->where('used', false)
+            ->update(['used' => true]);
+
+        VerificationCode::query()->create([
+            'phone' => $phone,
+            'code_hash' => Hash::make($code),
+            'expires_at' => now()->addMinutes(5),
+            'attempts' => 0,
+            'used' => false,
+            'created_at' => now(),
+        ]);
+
+        $request->session()->put('pending_reset_phone', $phone);
+
+        $sms = app(SmsService::class);
+        $sentSms = $sms->sendOtp($phone, $code);
+
+        if ($sms->shouldStoreDemoCode($sentSms)) {
+            $request->session()->put('demo_reset_otp_code', $code);
+        } else {
+            $request->session()->forget('demo_reset_otp_code');
+        }
+
+        return redirect()->route('password.request', ['method' => 'phone'])
+            ->with('status', 'Verification code sent to '.$phone.'.');
+    }
+
+    public function resetPasswordByPhone(Request $request): RedirectResponse
+    {
+        $phone = $request->session()->get('pending_reset_phone');
+        if (! $phone) {
+            return redirect()->route('password.request', ['method' => 'phone'])
+                ->withErrors(['phone' => 'Request a verification code first.']);
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'code.regex' => 'Enter a valid six-digit verification code.',
+        ]);
+
+        $verification = VerificationCode::query()
+            ->where('phone', $phone)
+            ->where('used', false)
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $verification || $verification->expires_at->isPast()) {
+            return back()->withErrors(['code' => 'Verification code is invalid or expired.']);
+        }
+
+        if ($verification->attempts >= 5) {
+            return back()->withErrors(['code' => 'Too many verification attempts. Request a new code.']);
+        }
+
+        if (! Hash::check($validated['code'], $verification->code_hash)) {
+            $verification->increment('attempts');
+
+            return back()->withErrors(['code' => 'Verification code is incorrect.']);
+        }
+
+        $user = User::query()->where('phone', $phone)->where('is_active', true)->first();
+        if (! $user) {
+            return back()->withErrors(['phone' => 'Account not found or inactive.']);
+        }
+
+        $verification->update(['used' => true]);
+        $user->update(['password_hash' => $validated['password']]);
+        $request->session()->forget(['pending_reset_phone', 'demo_reset_otp_code']);
+
+        $loginRoute = in_array($user->role, ['staff', 'admin'], true) ? 'panel.login' : 'login';
+
+        return redirect()->route($loginRoute)->with('status', 'Your password has been reset. You can now log in.');
+    }
+
+    public function clearPhonePasswordReset(Request $request): RedirectResponse
+    {
+        $request->session()->forget(['pending_reset_phone', 'demo_reset_otp_code']);
+
+        return redirect()->route('password.request', ['method' => 'phone']);
     }
 
     private function redirectForRole(string $role): RedirectResponse

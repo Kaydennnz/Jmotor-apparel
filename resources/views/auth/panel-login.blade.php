@@ -17,9 +17,7 @@
             <h1 id="panel-login-title" style="margin-top: 0;">Staff &amp; Admin Sign In</h1>
             <p class="auth-intro">Enter your assigned username, email, or phone number.</p>
 
-            @if (session('status'))
-                <p class="success-banner" role="status">{{ session('status') }}</p>
-            @endif
+            @include('partials.toast')
 
             <form method="POST" action="{{ route('panel.login.submit') }}">
                 @csrf

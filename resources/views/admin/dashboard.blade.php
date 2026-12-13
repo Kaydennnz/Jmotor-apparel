@@ -8,24 +8,19 @@
 
 @section('content')
 <section class="panel-section" aria-labelledby="admin-dashboard-heading">
-    <div class="panel-section-header">
-        <h1 id="admin-dashboard-heading">Dashboard</h1>
-    </div>
-
-    <div class="ta-welcome-banner">
-        <div class="ta-welcome-left">
-            <div class="ta-avatar">{{ strtoupper(mb_substr(auth()->user()->display_name, 0, 1)) }}</div>
-            <div>
-                <p class="ta-welcome-title">Welcome, {{ auth()->user()->display_name }}</p>
-                <p class="ta-welcome-sub">Monitor orders, inventory, staff attendance, and revenue reports.</p>
-            </div>
+    <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div>
+            <h1 id="admin-dashboard-heading" style="margin: 0;">Dashboard</h1>
+            <p style="margin: 4px 0 0; font-size: 0.88rem; color: rgba(0,0,0,0.58);">
+                Orders, inventory, staff attendance, and revenue overview.
+            </p>
         </div>
-        <a href="{{ route('admin.reports') }}" class="ta-banner-btn">View Reports</a>
+        <a href="{{ route('admin.reports') }}" class="add-button admin-small-button" style="text-decoration: none; width: auto;">View Reports</a>
     </div>
 
     <div class="dashboard-grid">
         <a href="{{ route('admin.orders', ['status' => 'delivered', 'range' => 'today']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link kpi-blue"
+           class="admin-card dashboard-stat-card dashboard-stat-link"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Sales today</span>
             <span class="dashboard-stat-value">₱{{ number_format($cards['salesToday'], 2) }}</span>
@@ -33,7 +28,7 @@
         </a>
 
         <a href="{{ route('admin.orders', ['range' => 'today']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link kpi-cyan"
+           class="admin-card dashboard-stat-card dashboard-stat-link"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Orders today</span>
             <span class="dashboard-stat-value">{{ $cards['ordersToday'] }}</span>
@@ -41,7 +36,7 @@
         </a>
 
         <a href="{{ route('admin.orders', ['status' => 'pending']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link kpi-amber"
+           class="admin-card dashboard-stat-card dashboard-stat-link"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Pending orders</span>
             <span class="dashboard-stat-value">{{ $cards['pendingOrders'] }}</span>
@@ -49,7 +44,7 @@
         </a>
 
         <a href="{{ route('admin.orders', ['payment' => 'refund_pending']) }}"
-           class="admin-card dashboard-stat-card dashboard-stat-link kpi-coral"
+           class="admin-card dashboard-stat-card dashboard-stat-link"
            style="text-decoration: none;">
             <span class="dashboard-stat-label">Refunds pending</span>
             <span class="dashboard-stat-value">{{ $cards['refundsPending'] }}</span>
@@ -187,6 +182,7 @@ window.addEventListener('DOMContentLoaded', () => {
         btn30.classList.toggle('is-active', days === 30);
         if (chart) chart.destroy();
         const data = days === 30 ? series30 : series7;
+        const maxSales = Math.max(0, ...data.map(d => Number(d.sales) || 0));
         chart = new window.Chart(canvas, {
             type: 'bar',
             data: {
@@ -194,7 +190,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 datasets: [{
                     label: 'Sales (PHP)',
                     data: data.map(d => d.sales),
-                    backgroundColor: '#1f4f38',
+                    backgroundColor: '#111111',
                     borderRadius: 4,
                 }],
             },
@@ -205,7 +201,11 @@ window.addEventListener('DOMContentLoaded', () => {
                 scales: {
                     y: {
                         beginAtZero: true,
-                        ticks: { callback: v => '₱' + Number(v).toLocaleString('en-PH') },
+                        suggestedMax: maxSales === 0 ? 1000 : undefined,
+                        ticks: {
+                            precision: 0,
+                            callback: v => '₱' + Number(v).toLocaleString('en-PH'),
+                        },
                     },
                 },
             },

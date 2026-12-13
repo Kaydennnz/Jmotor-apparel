@@ -12,6 +12,7 @@ use App\Models\ProductReview;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Services\OrderMailer;
+use App\Services\PayMongoService;
 use App\Support\PhoneHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -148,11 +149,18 @@ class CheckoutOrderController extends Controller
         $paymentStatus = 'unpaid';
         $proofImagePath = null;
 
+        $payMongo = app(PayMongoService::class);
+        $usePayMongo = $paymentMethod === 'gcash' && ! $referenceNumber && $payMongo->isEnabled();
+
         if ($paymentMethod === 'gcash') {
-            if (! $referenceNumber) {
+            if (! $referenceNumber && ! $usePayMongo) {
                 return back()->withInput()->withErrors([
                     'reference_number' => 'A GCash reference number is required.',
                 ]);
+            }
+
+            if ($usePayMongo) {
+                $referenceNumber = 'PAYMONGO_PENDING';
             }
 
             if ($request->hasFile('proof_image')) {
@@ -329,6 +337,21 @@ class CheckoutOrderController extends Controller
             $request->session()->forget('buy_now_item');
         }
 
+        if ($usePayMongo) {
+            $session = $payMongo->createGcashCheckoutSession(
+                $order,
+                route('orders.index', ['payment' => 'success']),
+                route('orders.index', ['payment' => 'cancelled']),
+            );
+
+            if ($session !== null) {
+                $order->latestPayment?->update(['reference_number' => $session['id']]);
+                OrderMailer::sendOrderUpdate($order, 'Order placed (Awaiting PayMongo GCash payment)');
+
+                return redirect()->away($session['checkout_url']);
+            }
+        }
+
         OrderMailer::sendOrderUpdate($order, 'Order placed (Pending confirmation)');
 
         return redirect()
@@ -417,6 +440,60 @@ class CheckoutOrderController extends Controller
             ->with('status', 'Order #'.$order->id.' has been cancelled.');
     }
 
+    public function requestReturn(Request $request, Order $order): RedirectResponse
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $reason = trim($validated['reason']);
+        $userId = Auth::id();
+
+        DB::transaction(function () use ($order, $reason, $userId): void {
+            $lockedOrder = Order::query()
+                ->with('latestPayment')
+                ->where('id', $order->id)
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedOrder->status !== 'delivered') {
+                throw ValidationException::withMessages([
+                    'return' => 'Return or refund requests are only available for delivered orders.',
+                ]);
+            }
+
+            $payment = $lockedOrder->latestPayment;
+            if (! $payment || in_array($payment->status, ['refund_pending', 'refunded'], true)) {
+                throw ValidationException::withMessages([
+                    'return' => 'A return or refund request is already active or completed for this order.',
+                ]);
+            }
+
+            $payment->update(['status' => 'refund_pending']);
+
+            OrderStatusLog::query()->create([
+                'order_id' => $lockedOrder->id,
+                'changed_by' => $userId,
+                'old_status' => 'delivered',
+                'new_status' => 'delivered',
+                'reason' => 'Return/refund requested: '.$reason,
+                'created_at' => now(),
+            ]);
+        });
+
+        $order->refresh();
+        OrderMailer::sendOrderUpdate($order, 'Return / Refund Requested', $reason);
+
+        return redirect()
+            ->route('orders.index', ['order' => $order->id])
+            ->with('status', 'Return / refund request submitted for Order #'.$order->id.'.');
+    }
+
     public function storeReview(Request $request, OrderItem $orderItem): RedirectResponse
     {
         $order = $orderItem->order()->firstOrFail();
@@ -457,13 +534,8 @@ class CheckoutOrderController extends Controller
             $imagePath = '/images/reviews/'.$filename;
         }
 
-        $variant = $orderItem->variant()->firstOrFail();
-
         ProductReview::query()->create([
-            'product_id' => $variant->product_id,
-            'variant_id' => $variant->id,
             'order_item_id' => $orderItem->id,
-            'user_id' => Auth::id(),
             'rating' => (int) $validated['rating'],
             'tags' => array_values($validated['tags'] ?? []),
             'comment' => isset($validated['comment']) && trim($validated['comment']) !== '' ? trim($validated['comment']) : null,

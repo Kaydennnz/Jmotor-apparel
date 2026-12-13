@@ -12,10 +12,6 @@
         <a class="continue-shopping" href="{{ route('catalog') }}">Continue shopping &rarr;</a>
     </div>
 
-    @if (session('status'))
-        <p class="success-banner" role="status">{{ session('status') }}</p>
-    @endif
-
     @if ($errors->any())
         <p class="page-message" role="alert">{{ $errors->first() }}</p>
     @endif
@@ -195,6 +191,24 @@
                                        placeholder="Changed my mind, wrong size, etc."
                                        style="width: 100%; min-height: 40px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px;">
                                 <button type="submit" class="cancel-order-button">Cancel order</button>
+                            </form>
+                        @elseif ($order->status === 'delivered' && ! in_array($order->latestPayment?->status, ['refund_pending', 'refunded'], true))
+                            <form method="POST"
+                                  action="{{ route('orders.return-request', $order) }}"
+                                  data-confirm="Submit a return/refund request for Order #{{ $order->id }}?"
+                                  style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #e5e7eb;">
+                                @csrf
+                                <label for="return-reason-{{ $order->id }}" style="display: block; margin: 0 0 6px; font-size: 0.85rem; font-weight: 700; color: #354239;">
+                                    Need a return or refund?
+                                </label>
+                                <input id="return-reason-{{ $order->id }}"
+                                       name="reason"
+                                       type="text"
+                                       maxlength="500"
+                                       required
+                                       placeholder="Wrong size, damaged item, defective, etc."
+                                       style="width: 100%; min-height: 40px; border: 1px solid #cdd4ce; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px;">
+                                <button type="submit" class="secondary-button ui-btn" style="width: auto;">Request return / refund</button>
                             </form>
                         @endif
                     </div>

@@ -9,10 +9,6 @@
         <h1>Account Settings</h1>
     </div>
 
-    @if (session('status'))
-        <p class="success-banner" role="status">{{ session('status') }}</p>
-    @endif
-
     @if ($errors->any())
         <p class="page-message" role="alert">{{ $errors->first() }}</p>
     @endif

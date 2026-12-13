@@ -18,7 +18,11 @@ class EnsureRole
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login');
+            $loginRoute = ($request->is('staff*') || $request->is('admin*') || $request->is('panel*'))
+                ? 'panel.login'
+                : 'login';
+
+            return redirect()->route($loginRoute);
         }
 
         Auth::setUser($user);

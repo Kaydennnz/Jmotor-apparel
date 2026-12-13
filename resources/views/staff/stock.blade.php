@@ -8,9 +8,14 @@
         <h1 id="staff-stock-heading">Update stock</h1>
     </div>
 
-    <form method="GET" action="{{ route('staff.stock') }}" class="product-filters" style="margin-bottom: 16px;">
+    <form method="GET" action="{{ route('staff.stock') }}" class="product-filters staff-stock-filters" style="margin-bottom: 16px;">
         <input type="search" name="q" value="{{ $q }}" placeholder="Search product name or SKU..." aria-label="Search product name or SKU">
-        <button type="submit" class="add-button admin-small-button">Search</button>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="submit" class="add-button admin-small-button" style="width: auto;">Search</button>
+            @if ($q !== '')
+                <a href="{{ route('staff.stock') }}" class="secondary-button admin-small-button" style="width: auto; margin: 0;">Reset</a>
+            @endif
+        </div>
     </form>
 
     <div class="table-scroll">
@@ -35,7 +40,14 @@
                         </td>
                         <td>{{ $variant->size ?: 'Default size' }} · {{ $variant->color ?: 'Default color' }}</td>
                         <td>₱{{ number_format((float) $variant->price, 2) }}</td>
-                        <td><strong>{{ $variant->stock }}</strong></td>
+                        <td>
+                            <strong>{{ $variant->stock }}</strong>
+                            @if ($variant->stock <= $lowStockThreshold)
+                                <span class="status-badge {{ $variant->stock === 0 ? 'status-cancelled' : 'status-pending' }}" style="margin-left: 6px;">
+                                    {{ $variant->stock === 0 ? 'Out of stock' : 'Low stock' }}
+                                </span>
+                            @endif
+                        </td>
                         <td>
                             <form method="POST" action="{{ route('staff.variants.stock', $variant) }}"
                                   class="inline-action-form"
@@ -44,10 +56,10 @@
                                 @method('PATCH')
                                 <input type="number" name="stock" min="0" step="1" value="{{ $variant->stock }}" required
                                        aria-label="New stock for {{ $variant->product?->name }}"
-                                       style="width: 80px;">
-                                <input type="text" name="reason" maxlength="255" placeholder="Reason (restock, audit...)" required
+                                       style="width: 64px;">
+                                <input type="text" name="reason" maxlength="255" placeholder="Reason..." required
                                        aria-label="Reason for stock change"
-                                       style="min-width: 170px;">
+                                       style="min-width: 115px; width: 130px;">
                                 <button type="submit" class="add-button admin-small-button">Save</button>
                             </form>
                         </td>

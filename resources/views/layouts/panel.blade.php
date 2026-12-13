@@ -37,14 +37,14 @@
                        class="panel-nav-item {{ request()->routeIs('admin.orders') ? 'is-active' : '' }}">
                         <span>Orders</span>
                         @if (($panelPendingOrdersCount ?? 0) > 0)
-                            <span class="cart-badge" style="margin-left: auto;">{{ $panelPendingOrdersCount }}</span>
+                            <span class="panel-nav-badge">{{ $panelPendingOrdersCount }}</span>
                         @endif
                     </a>
                     <a href="{{ route('admin.products') }}"
                        class="panel-nav-item {{ request()->routeIs('admin.products') ? 'is-active' : '' }}">
                         <span>Products &amp; Stock</span>
                         @if (($panelLowStockCount ?? 0) > 0)
-                            <span class="cart-badge" style="margin-left: auto; background: #ffae1f; color: #ffffff;">{{ $panelLowStockCount }}</span>
+                            <span class="panel-nav-badge is-warning">{{ $panelLowStockCount }}</span>
                         @endif
                     </a>
                     <p class="panel-nav-section">Management</p>
@@ -86,14 +86,14 @@
                        class="panel-nav-item {{ request()->routeIs('staff.orders') ? 'is-active' : '' }}">
                         <span>Orders</span>
                         @if (($panelPendingOrdersCount ?? 0) > 0)
-                            <span class="cart-badge" style="margin-left: auto;">{{ $panelPendingOrdersCount }}</span>
+                            <span class="panel-nav-badge">{{ $panelPendingOrdersCount }}</span>
                         @endif
                     </a>
                     <a href="{{ route('staff.stock') }}"
                        class="panel-nav-item {{ request()->routeIs('staff.stock') ? 'is-active' : '' }}">
                         <span>Stock</span>
                         @if (($panelLowStockCount ?? 0) > 0)
-                            <span class="cart-badge" style="margin-left: auto; background: #b45309; color: #fff;">{{ $panelLowStockCount }}</span>
+                            <span class="panel-nav-badge is-warning">{{ $panelLowStockCount }}</span>
                         @endif
                     </a>
                     <a href="{{ route('staff.attendance') }}"
@@ -139,10 +139,6 @@
             </header>
 
             <main class="panel-main">
-                @if (session('status'))
-                    <p class="success-banner" role="status">{{ session('status') }}</p>
-                @endif
-
                 @if ($errors->any())
                     <p class="page-message" role="alert">{{ $errors->first() }}</p>
                 @endif
@@ -151,6 +147,7 @@
             </main>
         </div>
     </div>
+    @include('partials.toast')
 
     <dialog id="global-confirm-dialog" class="ui-dialog" aria-labelledby="confirm-dialog-title">
         <div class="ui-dialog-header">

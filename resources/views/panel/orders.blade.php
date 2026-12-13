@@ -39,7 +39,12 @@
             <option value="7d" {{ $filters['range'] === '7d' ? 'selected' : '' }}>Last 7 days</option>
         </select>
 
-        <button type="submit" class="add-button admin-small-button" style="width: auto;">Filter</button>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="submit" class="add-button admin-small-button" style="width: auto;">Filter</button>
+            @if ($filters['q'] !== '' || $filters['status'] !== '' || $filters['payment'] !== '' || $filters['range'] !== 'all')
+                <a href="{{ route($ordersRoute) }}" class="secondary-button admin-small-button" style="width: auto; margin: 0;">Reset</a>
+            @endif
+        </div>
     </form>
 
     @if ($selectedOrder)

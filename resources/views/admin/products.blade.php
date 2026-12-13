@@ -11,7 +11,7 @@
         </button>
     </div>
 
-    <form method="GET" action="{{ route('admin.products') }}" class="product-filters">
+    <form method="GET" action="{{ route('admin.products') }}" class="product-filters admin-products-filters">
         <input type="search" name="q" value="{{ $q }}" placeholder="Search product name..." aria-label="Search product name">
         <select name="category" aria-label="Filter by category" onchange="this.form.submit()">
             <option value="">All categories</option>
@@ -26,7 +26,12 @@
             <option value="archived" {{ $statusFilter === 'archived' ? 'selected' : '' }}>Archived</option>
             <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All</option>
         </select>
-        <button type="submit" class="add-button admin-small-button">Filter</button>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="submit" class="add-button admin-small-button" style="width: auto;">Filter</button>
+            @if ($q !== '' || $categoryId !== null || $statusFilter !== 'active')
+                <a href="{{ route('admin.products') }}" class="secondary-button admin-small-button" style="width: auto; margin: 0;">Reset</a>
+            @endif
+        </div>
     </form>
 
     <div class="table-scroll">
@@ -62,13 +67,28 @@
                                 {{ $product->is_active ? 'Active' : 'Inactive' }}
                             </span>
                         </td>
-                        <td>{{ $product->variants->count() }} {{ Str::plural('variant', $product->variants->count()) }}</td>
+                        @php
+                            $totalStock = (int) $product->variants->sum('stock');
+                            $hasLowStock = $product->variants->contains(fn ($v) => $v->is_active && $v->stock <= 5);
+                        @endphp
                         <td>
-                            <div class="table-actions">
+                            <strong>{{ $product->variants->count() }} {{ Str::plural('variant', $product->variants->count()) }}</strong>
+                            <div class="admin-muted" style="font-size: 0.8rem; margin-top: 2px;">{{ $totalStock }} in stock</div>
+                            @if ($hasLowStock)
+                                <span class="status-badge status-pending" style="margin-top: 4px; display: inline-block;">Low stock</span>
+                            @endif
+                        </td>
+                        <td>
+                            <div class="table-actions admin-products-actions">
                                 <button type="button"
                                         class="admin-small-button"
                                         onclick="document.getElementById('edit-product-{{ $product->id }}').showModal()">
                                     Edit
+                                </button>
+                                <button type="button"
+                                        class="admin-small-button"
+                                        onclick="document.getElementById('add-variant-{{ $product->id }}').showModal()">
+                                    Add variant
                                 </button>
                                 <form method="POST" action="{{ route('admin.products.active', $product) }}"
                                       data-confirm="{{ $product->is_active ? 'Archive' : 'Restore' }} {{ $product->name }}?"
@@ -80,11 +100,6 @@
                                         {{ $product->is_active ? 'Archive' : 'Restore' }}
                                     </button>
                                 </form>
-                                <button type="button"
-                                        class="admin-small-button"
-                                        onclick="document.getElementById('add-variant-{{ $product->id }}').showModal()">
-                                    Add variant
-                                </button>
                             </div>
                         </td>
                     </tr>

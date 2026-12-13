@@ -19,9 +19,7 @@
                 Hi <strong>{{ $user->display_name }}</strong>, please verify your recovery email and set a private password before accessing the panel.
             </p>
 
-            @if (session('status'))
-                <p class="success-banner" role="status">{{ session('status') }}</p>
-            @endif
+            @include('partials.toast')
 
             @if (! $pendingEmail)
                 <form method="POST" action="{{ route('panel.first-setup.send-code') }}">

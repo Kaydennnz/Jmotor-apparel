@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusLog;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Setting;
 use App\Models\StaffAttendance;
 use App\Models\StockLog;
 use App\Services\OrderMailer;
@@ -144,6 +146,7 @@ class StaffController extends Controller
             'variants' => $variants,
             'recentLogs' => $recentLogs,
             'q' => $q,
+            'lowStockThreshold' => (int) Setting::current()->low_stock_threshold,
         ]);
     }
 
@@ -159,30 +162,85 @@ class StaffController extends Controller
 
     public function logs(Request $request): View
     {
+        $isAdmin = Auth::user()?->role === 'admin';
+        $allowedTabs = $isAdmin ? ['orders', 'stock', 'audit'] : ['orders', 'stock'];
         $tab = $request->query('tab', 'orders');
-        if (! in_array($tab, ['orders', 'stock'], true)) {
+        if (! in_array($tab, $allowedTabs, true)) {
             $tab = 'orders';
         }
 
-        $orderLogs = OrderStatusLog::query()
+        $q = trim((string) $request->query('q', ''));
+        $range = (string) $request->query('range', 'all');
+        if (! in_array($range, ['all', 'today', '7d'], true)) {
+            $range = 'all';
+        }
+
+        $rangeStartUtc = match ($range) {
+            'today' => Carbon::now('Asia/Manila')->startOfDay()->utc(),
+            '7d' => Carbon::now('Asia/Manila')->subDays(6)->startOfDay()->utc(),
+            default => null,
+        };
+
+        $orderLogsQuery = OrderStatusLog::query()
             ->with(['order', 'changedByUser'])
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(15, ['*'], 'order_page')
-            ->withQueryString();
+            ->orderByDesc('id');
+        if ($rangeStartUtc) {
+            $orderLogsQuery->where('created_at', '>=', $rangeStartUtc);
+        }
+        if ($q !== '') {
+            $orderLogsQuery->where(function (Builder $sub) use ($q) {
+                $sub->where('reason', 'like', '%'.$q.'%')
+                    ->orWhere('order_id', ltrim($q, '#'))
+                    ->orWhereHas('changedByUser', fn (Builder $uq) => $uq->where('display_name', 'like', '%'.$q.'%'));
+            });
+        }
+        $orderLogs = $orderLogsQuery->paginate(15, ['*'], 'order_page')->withQueryString();
 
-        $stockLogs = StockLog::query()
+        $stockLogsQuery = StockLog::query()
             ->with(['variant.product', 'changedByUser'])
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(15, ['*'], 'stock_page')
-            ->withQueryString();
+            ->orderByDesc('id');
+        if ($rangeStartUtc) {
+            $stockLogsQuery->where('created_at', '>=', $rangeStartUtc);
+        }
+        if ($q !== '') {
+            $stockLogsQuery->where(function (Builder $sub) use ($q) {
+                $sub->where('reason', 'like', '%'.$q.'%')
+                    ->orWhereHas('variant.product', fn (Builder $pq) => $pq->where('name', 'like', '%'.$q.'%'))
+                    ->orWhereHas('changedByUser', fn (Builder $uq) => $uq->where('display_name', 'like', '%'.$q.'%'));
+            });
+        }
+        $stockLogs = $stockLogsQuery->paginate(15, ['*'], 'stock_page')->withQueryString();
+
+        $auditLogs = null;
+        if ($isAdmin) {
+            $auditLogsQuery = AuditLog::query()
+                ->with('user')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
+            if ($rangeStartUtc) {
+                $auditLogsQuery->where('created_at', '>=', $rangeStartUtc);
+            }
+            if ($q !== '') {
+                $auditLogsQuery->where(function (Builder $sub) use ($q) {
+                    $sub->where('action', 'like', '%'.$q.'%')
+                        ->orWhere('summary', 'like', '%'.$q.'%')
+                        ->orWhere('entity_type', 'like', '%'.$q.'%')
+                        ->orWhereHas('user', fn (Builder $uq) => $uq->where('display_name', 'like', '%'.$q.'%'));
+                });
+            }
+            $auditLogs = $auditLogsQuery->paginate(15, ['*'], 'audit_page')->withQueryString();
+        }
 
         return view('panel.logs', [
             'tab' => $tab,
+            'q' => $q,
+            'range' => $range,
             'orderLogs' => $orderLogs,
             'stockLogs' => $stockLogs,
-            'panelRole' => Auth::user()?->role === 'admin' ? 'admin' : 'staff',
+            'auditLogs' => $auditLogs,
+            'panelRole' => $isAdmin ? 'admin' : 'staff',
         ]);
     }
 

@@ -71,11 +71,23 @@
                         @endif
 
                         @if ($settings->payment_gcash_enabled)
+                            @php($payMongoEnabled = config('jmotor.paymongo.enabled') && config('jmotor.paymongo.secret_key'))
                             <div id="gcash-fields" class="payment-subbox" {{ $defaultMethod === 'gcash' ? '' : 'hidden' }}>
                                 <p class="payment-info-note">
-                                    Send <strong>₱{{ number_format($total, 2) }}</strong> to GCash
-                                    <strong>{{ $settings->gcash_name }}</strong> ({{ $settings->gcash_number }}), then enter your reference number below.
+                                    @if ($payMongoEnabled)
+                                        Leave the reference number blank to pay via <strong>PayMongo GCash</strong>, or send <strong>₱{{ number_format($total, 2) }}</strong> manually to GCash <strong>{{ $settings->gcash_name }}</strong> ({{ $settings->gcash_number }}) and enter your reference number below.
+                                    @else
+                                        Send <strong>₱{{ number_format($total, 2) }}</strong> to GCash
+                                        <strong>{{ $settings->gcash_name }}</strong> ({{ $settings->gcash_number }}), then enter your reference number below.
+                                    @endif
                                 </p>
+                                @if ($settings->gcash_qr_image)
+                                    <div style="margin: 10px 0 12px; text-align: center; background: #ffffff; border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; padding: 12px;">
+                                        <img src="{{ $settings->gcash_qr_image }}" alt="Store GCash QR code"
+                                             style="max-width: 180px; max-height: 180px; object-fit: contain; display: block; margin: 0 auto 6px;">
+                                        <span style="font-size: 0.8rem; color: rgba(0,0,0,0.6);">Scan to pay via GCash</span>
+                                    </div>
+                                @endif
                                 <label for="reference-number">GCash reference number</label>
                                 <input id="reference-number" name="reference_number" type="text" maxlength="255"
                                        value="{{ old('reference_number') }}">
@@ -149,7 +161,7 @@
         const selected = form.querySelector('input[name="payment_method"]:checked')?.value;
         if (gcashFields) gcashFields.hidden = selected !== 'gcash';
         if (cardFields) cardFields.hidden = selected !== 'card';
-        if (refInput) refInput.required = selected === 'gcash';
+        if (refInput) refInput.required = selected === 'gcash' && !@json((bool) (config('jmotor.paymongo.enabled') && config('jmotor.paymongo.secret_key')));
         if (cardError) cardError.textContent = '';
     }
 

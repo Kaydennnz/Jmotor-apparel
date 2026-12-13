@@ -59,7 +59,7 @@
             <h2>Orders placed in range</h2>
             <dl class="admin-count-list">
                 @foreach ($orderCounts as $entry)
-                    <dt>{{ $entry['status'] }}</dt>
+                    <dt>{{ ucfirst(str_replace('_', ' ', $entry['status'])) }}</dt>
                     <dd>{{ $entry['count'] }}</dd>
                 @endforeach
             </dl>

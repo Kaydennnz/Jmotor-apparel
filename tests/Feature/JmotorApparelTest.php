@@ -282,6 +282,7 @@ class JmotorApparelTest extends TestCase
                 'low_stock_threshold' => 8,
                 'payment_cod_enabled' => '1',
                 'payment_card_enabled' => '1',
+                'current_password' => 'Admin@12345',
             ])
             ->assertRedirect('/admin/settings');
 

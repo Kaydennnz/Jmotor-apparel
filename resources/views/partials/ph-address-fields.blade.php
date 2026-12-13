@@ -3,8 +3,9 @@
     $recNameVal = old('recipient_name', $savedAddress?->recipient_name ?? auth()->user()->display_name);
     $recPhoneVal = old('recipient_phone', $savedAddress?->recipient_phone ?? auth()->user()->phone);
     $rawStreet = (string) old('street_address', $savedAddress?->street_address ?? '');
-    $houseLotVal = old('house_lot', '');
-    $streetNameVal = old('street_name', $rawStreet);
+    $splitParts = str_contains($rawStreet, ', ') ? explode(', ', $rawStreet, 2) : ['', $rawStreet];
+    $houseLotVal = old('house_lot', $splitParts[0]);
+    $streetNameVal = old('street_name', $splitParts[1]);
     $provinceVal = old('province', $savedAddress?->province ?? '');
     $cityVal = old('city', $savedAddress?->city ?? '');
     $barangayVal = old('barangay', $savedAddress?->barangay ?? '');
