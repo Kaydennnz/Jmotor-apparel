@@ -190,7 +190,7 @@
             <button type="button" class="ui-dialog-close" id="confirm-dialog-close" aria-label="Close">×</button>
         </div>
         <div class="ui-dialog-body">
-            <p id="confirm-dialog-message" style="margin: 0; color: #354239; line-height: 1.5;"></p>
+            <p id="confirm-dialog-message" style="margin: 0; color: #354239; line-height: 1.5; white-space: pre-line;"></p>
         </div>
         <div class="ui-dialog-footer">
             <button type="button" class="secondary-button ui-btn" id="confirm-dialog-cancel">Cancel</button>

@@ -35,6 +35,13 @@
                     $defaultMethod = 'card';
                 }
             }
+            $confirmationItems = $items->map(fn ($item) => $item['product_name']
+                .' — Size: '.$item['size']
+                .' · Color: '.$item['color']
+                .' · Quantity: '.$item['quantity']
+                .' · Line price: ₱'.number_format((float) $item['line_total'], 2)
+            )->implode("\n");
+            $confirmationMessage = "Place this order?\n{$confirmationItems}\nTotal: ₱".number_format($total, 2);
         @endphp
 
         <div class="checkout-layout">
@@ -43,7 +50,7 @@
 
                 <form id="checkout-form" method="POST" action="{{ route('checkout.place') }}"
                       enctype="multipart/form-data"
-                      data-confirm="Place this order for ₱{{ number_format($total, 2) }}?">
+                      data-confirm="{{ $confirmationMessage }}">
                     @csrf
                     @if (! empty($isBuyNow))
                         <input type="hidden" name="buy_now" value="1">

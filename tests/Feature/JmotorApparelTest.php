@@ -158,6 +158,7 @@ class JmotorApparelTest extends TestCase
     {
         $customer = User::factory()->create();
         $variant = ProductVariant::query()->firstOrFail();
+        $secondVariant = ProductVariant::query()->where('id', '!=', $variant->id)->firstOrFail();
         $initialStock = $variant->stock;
 
         $this->actingAs($customer)
@@ -166,6 +167,37 @@ class JmotorApparelTest extends TestCase
                 'quantity' => 2,
             ])
             ->assertRedirect();
+
+        $this->actingAs($customer)
+            ->post('/cart/items', [
+                'variant_id' => $secondVariant->id,
+                'quantity' => 1,
+            ])
+            ->assertRedirect();
+
+        $lineTotal = round((float) $variant->price * 2, 2);
+        $secondLineTotal = round((float) $secondVariant->price, 2);
+        $cartTotal = $lineTotal + $secondLineTotal;
+        $this->actingAs($customer)
+            ->get('/checkout')
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Place this order?',
+                $variant->product->name,
+                'Size: '.($variant->size ?: 'Default size'),
+                'Color: '.($variant->color ?: 'Default color'),
+                'Quantity: 2',
+                'Line price: ₱'.number_format($lineTotal, 2),
+                $secondVariant->product->name,
+                'Size: '.($secondVariant->size ?: 'Default size'),
+                'Color: '.($secondVariant->color ?: 'Default color'),
+                'Quantity: 1',
+                'Line price: ₱'.number_format($secondLineTotal, 2),
+                'Total: ₱'.number_format($cartTotal, 2),
+            ])
+            ->assertSee(
+                'Line price: ₱'.number_format($secondLineTotal, 2)."\nTotal: ₱".number_format($cartTotal, 2)
+            );
 
         $this->actingAs($customer)
             ->post('/checkout', [
@@ -705,10 +737,20 @@ class JmotorApparelTest extends TestCase
             ->post('/buy-now', ['variant_id' => $buyNowVariant->id, 'quantity' => 2])
             ->assertRedirect('/checkout?buy_now=1');
 
+        $buyNowLineTotal = round((float) $buyNowVariant->price * 2, 2);
         $this->actingAs($customer)
             ->get('/checkout?buy_now=1')
             ->assertOk()
-            ->assertSee('Province / Metro Area');
+            ->assertSee('Province / Metro Area')
+            ->assertSeeInOrder([
+                'Place this order?',
+                $buyNowVariant->product->name,
+                'Size: '.($buyNowVariant->size ?: 'Default size'),
+                'Color: '.($buyNowVariant->color ?: 'Default color'),
+                'Quantity: 2',
+                'Line price: ₱'.number_format($buyNowLineTotal, 2),
+                'Total: ₱'.number_format($buyNowLineTotal, 2),
+            ]);
 
         $this->actingAs($customer)
             ->post('/checkout', [
